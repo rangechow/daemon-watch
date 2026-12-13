@@ -28,7 +28,7 @@ pub fn serial() -> SerialGuard {
         if let Some(lock) = held.borrow().upgrade() {
             return SerialGuard(lock);
         }
-        let path = std::path::Path::new("/tmp/deamon-watch-integration-tests.lock");
+        let path = std::path::Path::new("/tmp/daemon-watch-integration-tests.lock");
         let until = std::time::Instant::now() + std::time::Duration::from_secs(600);
         loop {
             if let Some(lock) = dw::platform::FileLock::try_acquire(path).expect("test serialization lock") {

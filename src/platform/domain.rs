@@ -12,10 +12,10 @@ pub fn domain_lock_path() -> std::io::Result<PathBuf> {
     #[cfg(target_os = "linux")]
     let name = {
         let ns = std::fs::metadata("/proc/self/ns/pid")?;
-        format!("deamon-watch-manager-{}-{}.lock", ns.dev(), ns.ino())
+        format!("daemon-watch-manager-{}-{}.lock", ns.dev(), ns.ino())
     };
     #[cfg(not(target_os = "linux"))]
-    let name = "deamon-watch-manager.lock".to_string();
+    let name = "daemon-watch-manager.lock".to_string();
     Ok(Path::new("/tmp").join(name))
 }
 

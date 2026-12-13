@@ -1,4 +1,4 @@
-# deamon-watch 产品需求文档
+# daemon-watch 产品需求文档
 
 版本：0.5 需求讨论稿  
 日期：2026-12-03  
@@ -8,11 +8,11 @@ dw 面向单机或单个容器内的一组后台服务，通过已有管理脚�
 
 本版聚焦用户需要什么、操作意味着什么以及如何验收。配置字段、内部模块、并发实现和部署方式在需求确认后另行设计。
 
-本版根据 PC 的配置、生命周期、探针、TUI、日志、交互和客户端实现，以及截至查阅日的全部 73 条公开 Release（v0.4.2 至 v1.124.0，含 3 条预发布）补充需求，并与全部 79 个远程 tag 交叉核对。功能取舍见 [PC 对照依据](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-REFERENCE.md)，逐版筛选与风险分类见 [全版本发布审阅](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-RELEASE-AUDIT.md)。已修复的历史问题、当前静态风险和未发布修复分别记录。
+本版根据 PC 的配置、生命周期、探针、TUI、日志、交互和客户端实现，以及截至查阅日的全部 73 条公开 Release（v0.4.2 至 v1.124.0，含 3 条预发布）补充需求，并与全部 79 个远程 tag 交叉核对。功能取舍见 [PC 对照依据](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-REFERENCE.md)，逐版筛选与风险分类见 [全版本发布审阅](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-RELEASE-AUDIT.md)。已修复的历史问题、当前静态风险和未发布修复分别记录。
 
 0.5 版确认可选的简单依赖启动、无依赖服务并行、普通任务断线继续、操作完成等待及独立条件等待。支持 macOS 与 Linux；首次接入主动启动并启用自动恢复；检查存活、操作系统僵尸和业务卡死，不判断业务就绪。交互会话的 UI 范围继续确认，若纳入首版必须同时提供重连和明确的结束规则。
 
-保留 14 个功能域和 46 个验收编号以便逐项对齐；标为候选的要求不算已确认交付。PC 历史映射对应的 [PRD 0.3 快照](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/PRD-v0.3.md)保留供参考，当前需求以本文为准。
+保留 14 个功能域和 46 个验收编号以便逐项对齐；标为候选的要求不算已确认交付。PC 历史映射对应的 [PRD 0.3 快照](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/PRD-v0.3.md)保留供参考，当前需求以本文为准。
 
 ## 已确认的产品边界
 
@@ -22,7 +22,7 @@ dw 面向单机或单个容器内的一组后台服务，通过已有管理脚�
 | 业务启动方式 | 保留现有脚本；dw 调用脚本提供的能力 |
 | 使用入口 | 首版必须提供类似 PC 的 TUI，同时保留 CLI |
 | 通用性 | 从 NRC 场景提炼需求，不包含 NRC 服务名、目录、计数规则或业务协议 |
-| 产品名称 | 沿用 deamon-watch，简称 dw |
+| 产品名称 | 沿用 daemon-watch，简称 dw |
 | 使用环境 | macOS 与 Linux；单机或单容器 |
 | 服务数量 | 暂不设产品层面的明确数量上限；性能在约定负载下验证 |
 | 首次接入 | 所选启用服务立即启动并启用自动恢复；已有正常实例先确认再接续 |

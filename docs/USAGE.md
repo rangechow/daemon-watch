@@ -29,8 +29,8 @@
 新开一个终端，依次执行以下命令。已有源码时，进入仓库根目录，从 `cargo build` 开始。
 
 ```sh
-git clone https://github.com/rangechow/deamon-watch.git
-cd deamon-watch
+git clone https://github.com/rangechow/daemon-watch.git
+cd daemon-watch
 cargo build --release --locked
 export PATH="$PWD/target/release:$PATH"
 dw --version
@@ -148,12 +148,12 @@ printf '%s\n' '../.dw-collection' > deployment-root
 1. `--root <目录>`。
 2. 非空的 `DW_ROOT` 环境变量。
 3. 可执行文件旁的 `deployment-root` 文件。
-4. `/etc/deamon-watch/deployment-root` 文件。
-5. 平台默认目录：macOS 为 `/Library/Application Support/deamon-watch`，Linux 为 `/var/lib/deamon-watch`。
+4. `/etc/daemon-watch/deployment-root` 文件。
+5. 平台默认目录：macOS 为 `/Library/Application Support/daemon-watch`，Linux 为 `/var/lib/daemon-watch`。
 
 路径文件缺失、无法读取或内容为空时继续使用下一项。`dw deployment show` 的 `source` 字段会显示来源，程序旁配置为 `exe:deployment-root`。通过符号链接调用时，读取实际二进制所在目录的配置。`--root`、`DW_ROOT` 和系统配置中的相对路径仍以当前工作目录为基准。服务 YAML 继续由 `-f` 显式指定。
 
-同一机器或独立容器只允许一个管理器。`--root` 选择状态存储位置，不创建新的管理域；客户端从固定发现套接字取得实际管理器位置，并核验内核提供的对端 PID／UID；共享锁文件的内容只作诊断，不用于路由控制请求。macOS 的锁位于 `/tmp/deamon-watch-manager.lock`；Linux 锁名带 PID namespace 标识，以区分独立容器；同目录下对应的 `.discover.sock` 提供只读发现。不使用用户的 `TMPDIR`，也不能删除锁文件来解锁。异常退出若留下其他用户拥有的发现套接字，会明确拒绝启动，须由其所有者确认失效后清理；不会绕过它另开管理器。前台配置交接连续保留域、目录和项目三把锁。
+同一机器或独立容器只允许一个管理器。`--root` 选择状态存储位置，不创建新的管理域；客户端从固定发现套接字取得实际管理器位置，并核验内核提供的对端 PID／UID；共享锁文件的内容只作诊断，不用于路由控制请求。macOS 的锁位于 `/tmp/daemon-watch-manager.lock`；Linux 锁名带 PID namespace 标识，以区分独立容器；同目录下对应的 `.discover.sock` 提供只读发现。不使用用户的 `TMPDIR`，也不能删除锁文件来解锁。异常退出若留下其他用户拥有的发现套接字，会明确拒绝启动，须由其所有者确认失效后清理；不会绕过它另开管理器。前台配置交接连续保留域、目录和项目三把锁。
 
 升级到 0.3.0 前，应先明确退出仍运行的旧版管理器；旧二进制没有新的域锁，无法通过升级文件追溯限制它。状态格式保留原字段，新清理记录有兼容缺省值。`DW_ROOT` 是 dw 的路由选项，不再默认继承为业务环境或配置插值来源；业务路径使用独立环境变量，或在 YAML／env_files 中显式声明。
 
@@ -928,7 +928,7 @@ dw task run cleartsm -s @database,@cache --yes --wait
 
 - **顶部全局框**的首行提示中间服务表的操作。框内分行显示项目、管理器和会话信息。`alive` 显示最近观测到的存活数与已纳管服务总数，筛选列表不会改变这项统计。`active ops` 显示进行中的操作数，`idle` 和 `lifetime` 分别显示距离会话空闲超时和最长时限的剩余时间。下边框显示全局快捷键或临时通知。窗口不足 14 行、下方面板全屏或进入交互工具时，顶部收为两行。
 - **底部状态栏**提示当前下方面板的操作。下方默认显示所选服务的日志。用 `←` / `→` 在 Logs（日志）、[Config（配置）](#在-tui-查看服务配置文件)、Detail（详情）之间逐项切换，当前面板在边框上高亮显示。服务没有配置源或管理器断线时会跳过 Config。按 `v` 可在日志和详情间直接切换。
-- 按大写 `A` 打开 **About dw** 弹窗，查看项目简介、客户端版本、操作系统和架构。复制弹窗中的 [GitHub 项目地址](https://github.com/rangechow/deamon-watch) 到浏览器即可前往下载。按 `A`、`Esc`、`Enter` 或 `q` 关闭弹窗，返回原来的日志、详情或配置浏览面板。小写 `a` 仍打开自定义维护操作菜单。
+- 按大写 `A` 打开 **About dw** 弹窗，查看项目简介、客户端版本、操作系统和架构。复制弹窗中的 [GitHub 项目地址](https://github.com/rangechow/daemon-watch) 到浏览器即可前往下载。按 `A`、`Esc`、`Enter` 或 `q` 关闭弹窗，返回原来的日志、详情或配置浏览面板。小写 `a` 仍打开自定义维护操作菜单。
 - 在日志或详情面板，用 `↑` / `↓` 或 `j` / `k` 在表格中选择服务，下方内容随选择更新。查看详情时可用 `PgUp` / `PgDn` 翻页，`Home` / `End` 跳到开头或末尾。切换服务从新服务的详情顶部开始。只切换面板会保留日志源、筛选、折行和暂停位置，后台继续接收日志。
 - 在 Config 中，用 `↑` / `↓` 选择文件或滚动预览，按 `Esc` 回到进入前的面板。会话重连恢复原来的日志或详情，不会自动打开文件。
 - 服务按最近观测排序。运行中的普通服务排在最前，随后是运行中的 sidecar（`◆`），最后是其余服务。已停止或尚未观测到的行置灰，包含未运行的 sidecar。状态未知为黄色，僵尸和卡死为红色，过期观测带 `*`。按 `S` 在各组内切换配置顺序、名称和状态排序。按 `g` 输入 `sidecar` 可筛选伴随服务。刷新和排序按服务 ID 保持选择，空格标记的批量目标仍按配置顺序执行。

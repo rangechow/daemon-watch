@@ -1,4 +1,4 @@
-//! deamon-watch (`dw`) library: everything except the process entry point.
+//! daemon-watch (`dw`) library: everything except the process entry point.
 
 pub mod api;
 pub mod app;

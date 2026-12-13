@@ -3,9 +3,9 @@
 文档版本：0.1  
 日期：2026-12-04  
 状态：模块设计草案，接口与验证约束，不含实现  
-需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)  
-总体方案：[技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)  
-相关模块：[协调与恢复](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md)、[输出与终端](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md)
+需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)\
+总体方案：[技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)\
+相关模块：[协调与恢复](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md)、[输出与终端](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md)
 
 本模块为 CLI、TUI 和本地自动化提供同一套读取与控制语义。服务端承担目标解析、能力检查、操作受理和结果解释；客户端只处理输入、传输、等待与展示，不在本地调用业务脚本，也不以缓存状态决定业务恢复。
 
@@ -113,7 +113,7 @@ error 包含 code、message、retry_disposition、details 和关联 request_id�
 | hello 显示新 run | 重新握手，查询原操作/请求历史；旧前端、流和输入租约失效 |
 | 旧请求 expired 或历史不可查询 | 展示结果无法确认及当前观测，不以新 ID 自动补做 |
 
-query_original 不等于“查询失败就重新执行”。查询未受理的原请求需要明确服务端结论；操作结果未知也不能只凭当前 absent 决定启动。API 不宣称脚本副作用 exactly-once，执行窗口按 [执行与适配器](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) 处理。
+query_original 不等于“查询失败就重新执行”。查询未受理的原请求需要明确服务端结论；操作结果未知也不能只凭当前 absent 决定启动。API 不宣称脚本副作用 exactly-once，执行窗口按 [执行与适配器](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) 处理。
 
 ## 6. 查询、分页与两类等待
 
@@ -147,7 +147,7 @@ SDK 维护单一总等待截止时间，重连和每次短等待都不延长它�
 
 日志使用独立 HTTP NDJSON 连接，工具屏幕/输入使用已授权 UDS 上的 WebSocket。升级前和流生命周期内均核对能力，限制帧长度、握手/空闲时限、订阅和总字节。连接池按能力隔离，日志发送不会占用控制请求的执行队列。
 
-日志 record/gap/end/error 及终端 snapshot/delta/resync_required 等帧由 [输出模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md) 定义。SDK 不把任意 ANSI 字节直接交给本地终端，不重放键入；输入租约绑定具体连接，普通 HTTP 请求不能仅凭 task_id 代写。
+日志 record/gap/end/error 及终端 snapshot/delta/resync_required 等帧由 [输出模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md) 定义。SDK 不把任意 ANSI 字节直接交给本地终端，不重放键入；输入租约绑定具体连接，普通 HTTP 请求不能仅凭 task_id 代写。
 
 工具创建是有 operation_id 的受理结果，task_id 表示独立任务；attach 不会再次创建工具。只读可观察授权输出，不能输入或 resize。退出工具视图只关闭该订阅并撤销其连接输入权，工具任务继续；主动结束工具才提交取消/清理动作。
 

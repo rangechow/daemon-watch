@@ -2,7 +2,7 @@
 
 版本：0.1  
 日期：2026-12-04  
-基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)、[dw-script-v1](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)  
+基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)、[dw-script-v1](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)\
 状态：模块设计，未进入实现
 
 本模块把协调器允许的操作变成可监督的本机进程动作，并报告可核实的执行事实。它负责前台业务、后台管理脚本及有限命令的执行边界；不决定人工意图、自动恢复次数、强依赖失败传播或是否进入下一业务步骤。
@@ -22,7 +22,7 @@
 | DaemonAdapter | 本次脚本调用上下文及经核验的业务身份 | 动作结果和独立实例观测；不把脚本 Child 当业务实例 |
 | UnixIdentityAdapter | 平台身份读取、稳定句柄及受限信号能力 | Verify/Signal/Observe 结果，保留平台错误分类 |
 
-ChildOwner 的“唯一等待者”是 OS 子进程退出状态的唯一消费方；查询者读取其保存的结果，不各自调用 wait。PTY 子进程遵守同一约束，PTY 原始流解析与输入权交给 [输出与终端模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md)。
+ChildOwner 的“唯一等待者”是 OS 子进程退出状态的唯一消费方；查询者读取其保存的结果，不各自调用 wait。PTY 子进程遵守同一约束，PTY 原始流解析与输入权交给 [输出与终端模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md)。
 
 每个读取端只选择一个归属：普通日志交 SourceReader，结构化 stdout 交 ScriptResponseReader，PTY 交 TerminalOwner；不把同一 FD 复制给两套 reader/decoder。执行器保留进程等待职责，汇总各读取者的完成事实；各类 stderr 仍按声明进入有界动作/业务日志。
 
@@ -50,7 +50,7 @@ ChildOwner 的“唯一等待者”是 OS 子进程退出状态的唯一消费�
 | SignalVerifiedScope | 许可 + 预期身份集合 + 信号策略 → DispatchFacts | 发信号结果不是停止完成，身份变化不改杀新实例 |
 | ExecutionEvent | run/execution/step + 单调局部序号 + 事实 | 完成额度预留；协调器按身份和序号去重，迟到事实只归原执行 |
 
-执行事实至少区分 Prepared、GateReleased、AttemptBegan、ExecFailed、ChildExited、StreamsFinished、CleanupIncomplete、ExecutionLost。报告中的磁盘提交 revision 由协调器填写或关联，执行器不自行提交新的 state.json；持久化边界见 [本地状态模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/03-LOCAL-STATE.md)。
+执行事实至少区分 Prepared、GateReleased、AttemptBegan、ExecFailed、ChildExited、StreamsFinished、CleanupIncomplete、ExecutionLost。报告中的磁盘提交 revision 由协调器填写或关联，执行器不自行提交新的 state.json；持久化边界见 [本地状态模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/03-LOCAL-STATE.md)。
 
 ## 3. gate runner 与业务执行边界
 
@@ -82,7 +82,7 @@ ExecutorPrepared 将 gate 的唯一写端移给 coordinator，executor 不保留
 
 EAGAIN/EINTR 等明确未写入时返回 Deferred，退出本轮，不自旋；可写通知只能请求 coordinator 重新核对全部条件。EPIPE 明确 gate 失效并推进准备进程清理，平台适配须处理 SIGPIPE；无法确认的异常结果保留 Unknown，不退款或重放。关闭未放行句柄使 runner 收到 EOF，不执行业务。Linux 非阻塞小管道写入语义可作为实现依据，macOS 同样需验证。[Linux pipe](https://man7.org/linux/man-pages/man7/pipe.7.html)、[Linux write](https://man7.org/linux/man-pages/man2/write.2.html)
 
-这只是执行准入的短同步边界，不把文件提交与 OS 放行变成原子操作。写入后、结果持久化前崩溃仍依据此前登记的执行者核实，不能凭缺少 GateReleased 记录认定未执行。关联停止顺序见 [协调模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md)。
+这只是执行准入的短同步边界，不把文件提交与 OS 放行变成原子操作。写入后、结果持久化前崩溃仍依据此前登记的执行者核实，不能凭缺少 GateReleased 记录认定未执行。关联停止顺序见 [协调模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md)。
 
 | 执行阶段 | 可证明的事实 | 取消/崩溃后处理 |
 |---|---|---|
@@ -124,7 +124,7 @@ stdout/stderr 在 spawn 后一次移交给输出模块的 SourceReader 并发读
 
 结构化调用先生成私有不可变请求文件，再按配置 argv 执行；解析器校验协议、全部关联身份、唯一对象、大小、类型及枚举。`response: exit_code` 只按明确成功码解释动作结果，不解析 stdout 为协议，不在结构化解析失败后降级。exec check 的 pass/fail/unknown 交给检查调度器归约，不直接触发处置。
 
-动作、协议和 OS 观察之间的完整组合规则以 [脚本协议 §4—§8](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md) 为唯一契约来源；本模块只负责执行与事实，不复制另一套成功规则。
+动作、协议和 OS 观察之间的完整组合规则以 [脚本协议 §4—§8](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md) 为唯一契约来源；本模块只负责执行与事实，不复制另一套成功规则。
 
 ### 4.3 daemon 移交
 

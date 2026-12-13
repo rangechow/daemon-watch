@@ -1,4 +1,4 @@
-# deamon-watch（dw）产品需求文档
+# daemon-watch（dw）产品需求文档
 
 文档版本：1.2  
 状态：需求校订稿；退出失败后的跨异常重启行为待确认  
@@ -23,7 +23,7 @@ dw 管理器作为本机或容器内的后台服务长期驻留，独立于 TUI�
 | 客户端退出 | 退出 TUI、CLI 返回或终端断线不停止管理器、服务、已受理任务或仍有效的会话 |
 | 管理器正常退出 | 停止全部受管前台服务、保留后台服务，并处理管理器自己的任务与会话；停止失败按强停及失败规则处理 |
 | 通用性 | 从 NRC 场景提炼需求，不包含 NRC 服务名、目录、计数规则或业务协议 |
-| 产品名称 | 沿用 deamon-watch，简称 dw |
+| 产品名称 | 沿用 daemon-watch，简称 dw |
 | 使用环境 | macOS 与 Linux；单机或单容器 |
 | 服务数量 | 暂不设产品层面的明确数量上限；性能在约定负载下验证 |
 | 首次接入 | 所选启用服务立即启动并启用自动恢复；已有后台正常实例先确认再接续，不重复启动已确认的本项目实例 |
@@ -583,12 +583,12 @@ YAML 配置与操作界面的分工：
 
 ## 参考资料与历史版本
 
-- [PC 对照依据](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-REFERENCE.md)：能力、源码与产品取舍。
-- [PC 全版本发布审阅](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-RELEASE-AUDIT.md)：截至 2026-12-03 的全部 73 条公开 Release、79 个远程 tag，以及历史修复、当前静态风险和设计差异。
-- [发布覆盖清单](/Users/zhouyuan/Develop/github/deamon-watch/docs/research/pc-release-inventory.json)：版本来源、时间、摘要和覆盖核验信息。
-- [PRD 0.3 历史快照](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/PRD-v0.3.md)：发布研究中的旧功能与验收映射基线；已被本版需求替代。
-- [PRD 0.5 讨论稿快照](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/PRD-v0.5.md)：早期需求讨论记录。
-- [PRD 1.0 首版基线快照](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/PRD-v1.0.md)：加入前台托管和明确驻留管理器前的基线，已被本版替代。
-- [PRD 1.1 基线快照](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/PRD-v1.1.md)：整体审阅及会话、强依赖语义校订前的基线。
+- [PC 对照依据](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-REFERENCE.md)：能力、源码与产品取舍。
+- [PC 全版本发布审阅](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-RELEASE-AUDIT.md)：截至 2026-12-03 的全部 73 条公开 Release、79 个远程 tag，以及历史修复、当前静态风险和设计差异。
+- [发布覆盖清单](/Users/zhouyuan/Develop/github/daemon-watch/docs/research/pc-release-inventory.json)：版本来源、时间、摘要和覆盖核验信息。
+- [PRD 0.3 历史快照](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/PRD-v0.3.md)：发布研究中的旧功能与验收映射基线；已被本版需求替代。
+- [PRD 0.5 讨论稿快照](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/PRD-v0.5.md)：早期需求讨论记录。
+- [PRD 1.0 首版基线快照](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/PRD-v1.0.md)：加入前台托管和明确驻留管理器前的基线，已被本版替代。
+- [PRD 1.1 基线快照](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/PRD-v1.1.md)：整体审阅及会话、强依赖语义校订前的基线。
 
 历史资料中的业务就绪判断、候选范围、仅后台接管范围、全批次失败中止及旧会话/退出行为不覆盖本稿已确认要求。本文是产品需求校订稿，不代表软件已经实现或通过验收。

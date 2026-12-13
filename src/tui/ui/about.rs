@@ -8,7 +8,7 @@ pub(super) fn about_lines() -> Vec<Line<'static>> {
     let accent = Style::default().fg(Color::LightCyan);
     vec![
         Line::default(),
-        Line::styled("deamon-watch", accent.add_modifier(Modifier::BOLD)),
+        Line::styled("daemon-watch", accent.add_modifier(Modifier::BOLD)),
         Line::from(vec![
             Span::raw(format!("dw {BUILD_VERSION}")),
             Span::styled(format!("  ·  TUI client  ·  {OS}/{ARCH}"), Style::default().fg(Color::Gray)),

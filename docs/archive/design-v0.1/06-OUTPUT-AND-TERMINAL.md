@@ -3,9 +3,9 @@
 文档版本：0.1  
 日期：2026-12-04  
 状态：模块设计草案，接口与验证约束，不含实现  
-需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)  
-总体方案：[技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)  
-相关契约：[脚本协议](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)、[API 与客户端](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/07-API-AND-CLIENTS.md)
+需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)\
+总体方案：[技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)\
+相关契约：[脚本协议](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)、[API 与客户端](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/07-API-AND-CLIENTS.md)
 
 本模块让业务输出和工具终端在无人连接时继续工作，并将有限历史、当前屏幕和明确的丢失信息交付给客户端。进程执行结果、输出排空和业务实际状态是独立事实；读取故障不能推导服务死亡，关闭视图也不能关闭输出来源。
 
@@ -24,7 +24,7 @@
 
 Rust 中优先用拥有状态的任务/线程和有界消息连接资源所有者；共享只读页可用不可变引用，不把全部输出放入跨 await 的全局互斥锁。会阻塞的 PTY IO 归专用适配单元；所有任务由 supervisor 登记，失联会转成明确故障，不能无记录 detach。
 
-连接和工具创建前预留额度；处理完成消息所需额度随活动对象保留。生命周期归约与任务暂停仍属于 [协调模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md)，输出模块只能报告事实。
+连接和工具创建前预留额度；处理完成消息所需额度随活动对象保留。生命周期归约与任务暂停仍属于 [协调模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md)，输出模块只能报告事实。
 
 ## 2. 来源与输出记录
 
@@ -180,7 +180,7 @@ SourceReader/TerminalOwner 异常由 supervisor 报告；来源降级不停止�
 
 ToolExecutor 的进程退出、TerminalOwner 的读端结束、PtyWriter 的撤销屏障、必要子进程清理和有限输出排空分别确认。只有 coordinator 汇总必要事实后，才能解除工具的冲突/暂停来源；一个 end 帧或关闭 PTY master 不足以证明全部清理。
 
-已验证移交的 daemon 不归有限启动脚本输出生命周期，管道解除契约见 [脚本协议 §9](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)。本模块不能为了获取 EOF 杀死已移交业务。失败退出时，manager/API 仍按总体退出流程保持可连接。
+已验证移交的 daemon 不归有限启动脚本输出生命周期，管道解除契约见 [脚本协议 §9](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)。本模块不能为了获取 EOF 杀死已移交业务。失败退出时，manager/API 仍按总体退出流程保持可连接。
 
 ## 10. 验证与参考
 

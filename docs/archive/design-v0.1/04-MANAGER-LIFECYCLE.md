@@ -2,7 +2,7 @@
 
 版本：0.1  
 日期：2026-12-04  
-基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)、[业务脚本协议](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)  
+基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)、[业务脚本协议](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)\
 状态：模块设计，未进入实现
 
 管理器生命周期覆盖唯一管理权、启动握手、旧状态接续、正常与异常退出，以及配置应用时的有限交接。CLI/TUI 是连接方，不拥有 manager 或业务实例；退出客户端不触发服务停止，也不取消已受理任务。
@@ -29,7 +29,7 @@
 | PublishExitReceipt | 已提交退出记录 → 原子发布回执 | 发布失败不能按正常退出关闭入口 |
 | BeginHandoff | 已暂存候选的 DurableRef + 绑定旧退出及 nonce → 有限执行者登记 | 不持有业务控制权，不依赖提交 CLI 存活 |
 
-持久化接口统一为 CommitCandidate(mutation_seq, expected_revision, commit_id, 完整候选) → CommitAck / CommitRejected / CommitUnknown。领域阶段只在对应提交被确认后继续；文件替换方式由 [本地状态模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/03-LOCAL-STATE.md) 定义。
+持久化接口统一为 CommitCandidate(mutation_seq, expected_revision, commit_id, 完整候选) → CommitAck / CommitRejected / CommitUnknown。领域阶段只在对应提交被确认后继续；文件替换方式由 [本地状态模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/03-LOCAL-STATE.md) 定义。
 
 ## 2. 唯一管理权、发现与资源认领
 
@@ -137,7 +137,7 @@ A 已停、B 强停失败的场景中，连接仍活着的旧 manager 不解除�
 
 ## 7. 配置应用的有限交接
 
-配置解析与候选冻结由 [配置模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/05-CONFIGURATION.md) 完成；FrozenCandidate 绑定不可变有效配置、环境、摘要及来源，StageCandidate 将其持久暂存并返回 DurableRef。ConfigApplyOperation 再绑定该引用与已确认影响范围。本模块负责候选与旧退出、新运行之间的交接，不在重启期间重读可变 YAML。
+配置解析与候选冻结由 [配置模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/05-CONFIGURATION.md) 完成；FrozenCandidate 绑定不可变有效配置、环境、摘要及来源，StageCandidate 将其持久暂存并返回 DurableRef。ConfigApplyOperation 再绑定该引用与已确认影响范围。本模块负责候选与旧退出、新运行之间的交接，不在重启期间重读可变 YAML。
 
 | ConfigApply 阶段 | 推进所有者及条件 |
 |---|---|
@@ -181,7 +181,7 @@ sequenceDiagram
 | 检查/日志/终端组件 | 单独降级，显示未知/日志不可用/终端失步；不把组件故障等同业务死亡 |
 | 前端/普通连接 | 仅关闭该连接及输入租约，已受理任务和业务继续 |
 
-正常退出失败时，不取消根 supervisor 或关闭 API；任务级取消、工具结束、客户端断线和整个 runtime 关闭使用不同取消域。最终 join 不能靠 drop JoinSet 伪装成外部进程已清理，相关规则由 [执行模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) 落实。
+正常退出失败时，不取消根 supervisor 或关闭 API；任务级取消、工具结束、客户端断线和整个 runtime 关闭使用不同取消域。最终 join 不能靠 drop JoinSet 伪装成外部进程已清理，相关规则由 [执行模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) 落实。
 
 本机提供 detached manager 和供宿主服务管理器托管的常驻前台入口；后者与 service.mode=foreground 是两层含义。SIGTERM 等部署请求进入同一退出流程，记录部署来源；外部 SIGKILL、宿主机崩溃或不可恢复故障仍是异常结束，不能承诺优雅退出。
 

@@ -471,7 +471,7 @@ fn about_shows_the_client_version_and_download_url_even_without_services() {
     assert_eq!(u.focus, Focus::About);
     let rows = lines(&frame(&mut u, 80, 24));
     println!("About (80x24):\n{}", rows.join("\n"));
-    for text in ["About", env!("CARGO_PKG_VERSION"), "Download", "https://github.com/rangechow/deamon-watch"] {
+    for text in ["About", env!("CARGO_PKG_VERSION"), "Download", "https://github.com/rangechow/daemon-watch"] {
         assert!(rows.iter().any(|row| row.contains(text)), "missing {text}: {rows:#?}");
     }
     for (w, h) in [(1, 1), (8, 4), (32, 10)] {

@@ -1,9 +1,9 @@
-# deamon-watch 技术设计方案
+# daemon-watch 技术设计方案
 
 文档版本：0.3  
 状态：Rust 实现语言已确认；技术设计草案，供评审  
 日期：2026-12-04  
-需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)
+需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)
 
 本方案覆盖首版全部 14 个功能域与 A01—A60 验收要求。已确认使用 Rust 实现，采用单二进制、每项目一个驻留管理器、项目级统一协调器、前后台两种服务适配器，以及独立于前端连接的任务和工具终端。业务方可继续提供 Python、shell 或其他可执行程序，通过声明命令接入。配置示例、对象字段、接口及目录均为设计草案，本轮不创建实现代码、运行配置或构建工程。
 
@@ -28,11 +28,11 @@ dw 保持通用，不引入 NRC 的服务名称、日志格式或业务判据；
 
 SQLite 采用 WAL 与 synchronous=FULL，配置后读取实际值核验；提交失败不派发副作用。数据库 IO 放在专用线程，客户端读取协调器快照；详细持久化、checkpoint 和备份规则见第 6 节。[SQLite 同步设置](https://www.sqlite.org/pragma.html#pragma_synchronous)
 
-v0.2 已确认 Rust，并替换运行时、界面和持久化依赖；本次 v0.3 对照 PRD 1.2 补齐执行顺序、退出交接、协议与资源边界，细化 Rust 的模块依赖、所有权及任务监督，不改变产品范围。审阅依据和修订索引见 [v0.2 整体审阅记录](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-REVIEW-v0.2.md)。历史保留 [v0.1](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/TECHNICAL-DESIGN-v0.1.md) 与 [v0.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/TECHNICAL-DESIGN-v0.2.md)。
+v0.2 已确认 Rust，并替换运行时、界面和持久化依赖；本次 v0.3 对照 PRD 1.2 补齐执行顺序、退出交接、协议与资源边界，细化 Rust 的模块依赖、所有权及任务监督，不改变产品范围。审阅依据和修订索引见 [v0.2 整体审阅记录](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-REVIEW-v0.2.md)。历史保留 [v0.1](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/TECHNICAL-DESIGN-v0.1.md) 与 [v0.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/TECHNICAL-DESIGN-v0.2.md)。
 
 ## 2. PC 实现依据与采用边界
 
-源码基线固定为本地 PC 提交 `190d0262d156e3727206cbacce38c03adf409450`。此前 [发布审阅](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-RELEASE-AUDIT.md) 覆盖截至 2026-12-03 的 73 条公开 Release、79 个 tag；其中旧 PRD 映射只作历史依据，需求以 1.2 为准。本轮进行源码静态对照，不把未执行的测试或源码风险推断写成已复现问题。
+源码基线固定为本地 PC 提交 `190d0262d156e3727206cbacce38c03adf409450`。此前 [发布审阅](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-RELEASE-AUDIT.md) 覆盖截至 2026-12-03 的 73 条公开 Release、79 个 tag；其中旧 PRD 映射只作历史依据，需求以 1.2 为准。本轮进行源码静态对照，不把未执行的测试或源码风险推断写成已复现问题。
 
 | PC 入口与证据 | dw 可借鉴 | dw 的独立设计 |
 |---|---|---|

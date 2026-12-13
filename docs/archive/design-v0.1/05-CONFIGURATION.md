@@ -3,7 +3,7 @@
 版本：0.1  
 日期：2026-12-04  
 状态：详细设计，尚未实现  
-基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)
+基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)
 
 本模块将显式 YAML 和环境输入转换为可解释、不可变的 ProjectConfig。校验和预览不执行脚本，编辑磁盘文件不改变运行行为。首版通过显式重启管理器应用冻结候选，不提供热更新、字段级差异工具或 YAML 工作流语言。
 
@@ -142,7 +142,7 @@ argv 其他项是否为文件路径由业务程序决定，dw 不尝试把每个
 
 后台受管动作缺强停能力时，接入/计划必须准确标示对应限制，不能承诺可完成受控停止；若某个具体流程必须具备强停能力，则执行前拒绝。只观察服务的检查能力仍可使用，存在管理命令不等于可执行它。disabled 项允许人工已支持动作，不能因为配置 disabled 就跳过其命令结构校验。
 
-静态能力检查不能证明黑盒脚本的真实语义。PID 不存在判据、破坏性动作目标核对、专用 restart 的内部顺序及管道移交需完成 [脚本协议接入验收](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)，而非通过一次 JSON 反序列化宣告成立。
+静态能力检查不能证明黑盒脚本的真实语义。PID 不存在判据、破坏性动作目标核对、专用 restart 的内部顺序及管道移交需完成 [脚本协议接入验收](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)，而非通过一次 JSON 反序列化宣告成立。
 
 ## 6. 配置字段与运行控制的归属
 
@@ -188,7 +188,7 @@ argv 其他项是否为文件路径由业务程序决定，dw 不尝试把每个
 4. 有限交接执行器在成功回执、旧进程结束及唯一权交接条件满足后启动后继，使用同一候选，客户端断线不改变它。
 5. 新 manager 验证候选摘要并加载，可查询时标 applied；每服务接续/计划启动结果单独展示。
 
-交接失败不自动重放旧脚本或回滚业务；新运行加载失败保留候选和诊断，显式恢复原应用仍复用原候选身份。具体运行状态见 [管理器生命周期](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/04-MANAGER-LIFECYCLE.md)。
+交接失败不自动重放旧脚本或回滚业务；新运行加载失败保留候选和诊断，显式恢复原应用仍复用原候选身份。具体运行状态见 [管理器生命周期](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/04-MANAGER-LIFECYCLE.md)。
 
 ## 8. 错误与诊断
 

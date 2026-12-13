@@ -19,7 +19,7 @@ sh scripts/verify-tencent-linux.sh
 
 ## 权限与部署目录
 
-- 建议用固定的非 root 服务账号管理项目，并由该账号在独立目录运行 `dw --root /path/to/deployment deployment init`。如用默认的 `/var/lib/deamon-watch`，先由运维准备适当的所有权和权限；客户端使用相同根目录并应能穿过路径中的目录到达套接字。Linux 文件型 Unix Socket 路径最多 107 字节（含根目录与 `/run/control.sock`，不含末尾 NUL），尽量使用短路径。
+- 建议用固定的非 root 服务账号管理项目，并由该账号在独立目录运行 `dw --root /path/to/deployment deployment init`。如用默认的 `/var/lib/daemon-watch`，先由运维准备适当的所有权和权限；客户端使用相同根目录并应能穿过路径中的目录到达套接字。Linux 文件型 Unix Socket 路径最多 107 字节（含根目录与 `/run/control.sock`，不含末尾 NUL），尽量使用短路径。
 - UID 0、管理器 UID 和显式 `access.read_uids` / `access.control_uids` 的授权不依赖组查询。`access.read_gids` / `access.control_gids` 使用 Unix Socket 连接凭据的有效组；只有支持 `SO_PEERGROUPS` 的内核才计入该连接的附加组。**Tencent Linux 3.10 上，只有附加组匹配不会获权。** 迁移时为这些调用者配置对应权限的显式 UID，或让客户端用授权组作为有效 GID；不会用账号数据库或 `/proc` 补授 Linux 组权限。
 - 进程身份不能核实时不要把状态当成 `absent`。僵尸进程需要由它的父进程或接管它的 init 回收，`SIGKILL` 不是回收方法。旧内核没有 pidfd；数字 PID 的发信号与身份检查不是一个原子操作，不应依赖不稳定的外部 PID 文件或错误的进程可见性。
 

@@ -1,9 +1,9 @@
-# deamon-watch 技术设计方案
+# daemon-watch 技术设计方案
 
 文档版本：0.1  
 状态：技术设计草案，供评审  
 日期：2026-12-04  
-需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)
+需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)
 
 本方案覆盖首版全部 14 个功能域与 A01—A60 验收要求。建议采用 Go 单二进制、每项目一个驻留管理器、项目级统一协调器、前后台两种服务适配器，以及独立于前端连接的任务和工具终端。配置示例、对象字段、接口及目录均为设计草案，本轮不创建实现代码、运行配置或构建工程。
 
@@ -28,7 +28,7 @@ Go 工具链建议以本地 PC 使用的 1.27 系列为初始验证基线；具�
 
 ## 2. PC 实现依据与采用边界
 
-源码基线固定为本地 PC 提交 `190d0262d156e3727206cbacce38c03adf409450`。此前 [发布审阅](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-RELEASE-AUDIT.md) 覆盖截至 2026-12-03 的 73 条公开 Release、79 个 tag；其中旧 PRD 映射只作历史依据，需求以 1.2 为准。本轮进行源码静态对照，不把未执行的测试或源码风险推断写成已复现问题。
+源码基线固定为本地 PC 提交 `190d0262d156e3727206cbacce38c03adf409450`。此前 [发布审阅](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-RELEASE-AUDIT.md) 覆盖截至 2026-12-03 的 73 条公开 Release、79 个 tag；其中旧 PRD 映射只作历史依据，需求以 1.2 为准。本轮进行源码静态对照，不把未执行的测试或源码风险推断写成已复现问题。
 
 | PC 入口与证据 | dw 可借鉴 | dw 的独立设计 |
 |---|---|---|

@@ -2,12 +2,12 @@ use std::path::{Path, PathBuf};
 
 // Deployment root
 
-pub const DEFAULT_ROOT_LINUX: &str = "/var/lib/deamon-watch";
+pub const DEFAULT_ROOT_LINUX: &str = "/var/lib/daemon-watch";
 
-pub const DEFAULT_ROOT_MACOS: &str = "/Library/Application Support/deamon-watch";
+pub const DEFAULT_ROOT_MACOS: &str = "/Library/Application Support/daemon-watch";
 
 /// Installation-level configuration file naming the deployment root (optional).
-pub const INSTALL_CONF: &str = "/etc/deamon-watch/deployment-root";
+pub const INSTALL_CONF: &str = "/etc/daemon-watch/deployment-root";
 
 /// Optional deployment-root pointer beside the actual executable (symlinks resolved).
 pub const EXECUTABLE_CONF: &str = "deployment-root";
@@ -20,7 +20,7 @@ pub struct DeploymentRoot {
 }
 
 /// Root selection precedence: `--root` (exported as `DW_ROOT` by the CLI) → `DW_ROOT` →
-/// executable-local `deployment-root` → install-level `/etc/deamon-watch/deployment-root` → the
+/// executable-local `deployment-root` → install-level `/etc/daemon-watch/deployment-root` → the
 /// platform default. Any directory may be used for state; the fixed machine/container lease
 /// prevents another resident manager even with a different root. Clients discover its root
 /// from that lease. Executable-local relative paths are resolved against

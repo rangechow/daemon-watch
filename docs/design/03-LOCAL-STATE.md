@@ -20,7 +20,7 @@ Rust 边界采用 StorePort 的窄契约和有界消息句柄，文件句柄由�
 
 ## 2. 文件组织与权威性
 
-项目状态之外，安装级固定 deployment_root 含稳定 `manager.lock` 和 `deployment.json`：前者授予整个机器/独立容器的唯一驻留管理权，后者仅记录部署身份及范围，不保存第二份业务状态。Linux/容器使用 `/var/lib/deamon-watch`，macOS 使用 `/Library/Application Support/deamon-watch`；安装准备权限与服务身份。用户、项目 YAML、cwd、state_dir 和 CLI 不能改变锁根，缺失或不可访问时失败，不回退 `$HOME` 或临时目录。详细发现/部署规则见 [生命周期模块](04-MANAGER-LIFECYCLE.md)。下表均为当前项目状态目录内的文件。
+项目状态之外，安装级固定 deployment_root 含稳定 `manager.lock` 和 `deployment.json`：前者授予整个机器/独立容器的唯一驻留管理权，后者仅记录部署身份及范围，不保存第二份业务状态。Linux/容器使用 `/var/lib/daemon-watch`，macOS 使用 `/Library/Application Support/daemon-watch`；安装准备权限与服务身份。用户、项目 YAML、cwd、state_dir 和 CLI 不能改变锁根，缺失或不可访问时失败，不回退 `$HOME` 或临时目录。详细发现/部署规则见 [生命周期模块](04-MANAGER-LIFECYCLE.md)。下表均为当前项目状态目录内的文件。
 
 | 位置 | 内容 | 丢失或损坏后的含义 |
 |---|---|---|

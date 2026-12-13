@@ -1,4 +1,4 @@
-# deamon-watch 业务脚本接入协议
+# daemon-watch 业务脚本接入协议
 
 文档版本：0.5<br>
 线协议：`dw-script-v2`（三字段响应），兼容 `dw-script-v1`<br>

@@ -3,9 +3,9 @@
 文档版本：0.1  
 日期：2026-12-04  
 状态：详细设计草案，不包含实现代码  
-需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)  
-架构基线：[技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)  
-脚本契约：[dw-script-v1](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)
+需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)\
+架构基线：[技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)\
+脚本契约：[dw-script-v1](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)
 
 本模块决定“是否允许执行下一步”，统一人工操作、自动恢复、计划启动、维护和退出清理。它保存业务意图、占用、预算及操作进度，将进程执行、检查和文件保存交给资源所有者；没有一个执行器或检查回调可以自行触发下一次启动。
 
@@ -113,9 +113,9 @@ sequenceDiagram
 
 有效 stop/cancel、强组失败和 manager 退出先递增其影响范围的 dispatch_epoch，再提交持久意图。CommitAck 只能确认它对应的候选，不能覆盖更新的栅栏。最终放行同时要求已提交准入、当前意图版本、有效栅栏、当前实例身份和未过期许可；门闩放行前再核对一次。
 
-执行许可校验与 gate 放行是协调器内一个可排序的短事件：coordinator 独占准备阶段移交的 GateReleaseHandle，在无 await 的事件内核对当前状态并尝试一次非阻塞单字节写入。成功写入为放行点；stop 在此前处理则旧许可失效，在其后处理则进入实际核实和清理。Deferred 只允许稍后重新核对，不把旧许可排给 executor 自动重写。平台细节见 [执行模块 §3](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md)，此窄同步端口不包含身份 IO、磁盘或等待可写，也不让 coordinator 持有业务 Child。
+执行许可校验与 gate 放行是协调器内一个可排序的短事件：coordinator 独占准备阶段移交的 GateReleaseHandle，在无 await 的事件内核对当前状态并尝试一次非阻塞单字节写入。成功写入为放行点；stop 在此前处理则旧许可失效，在其后处理则进入实际核实和清理。Deferred 只允许稍后重新核对，不把旧许可排给 executor 自动重写。平台细节见 [执行模块 §3](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md)，此窄同步端口不包含身份 IO、磁盘或等待可写，也不让 coordinator 持有业务 Child。
 
-stop/cancel 保存失败时保留本运行的内存阻断，返回未持久确认，不能撤销栅栏继续旧启动。manager 此时崩溃后，由已保存未决步骤重新核实事实；不能宣称尚未保存的停服意图已经跨运行可靠存在。提交未知的具体处理交给 [本地状态模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/03-LOCAL-STATE.md)。
+stop/cancel 保存失败时保留本运行的内存阻断，返回未持久确认，不能撤销栅栏继续旧启动。manager 此时崩溃后，由已保存未决步骤重新核实事实；不能宣称尚未保存的停服意图已经跨运行可靠存在。提交未知的具体处理交给 [本地状态模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/03-LOCAL-STATE.md)。
 
 ## 5. 准入矩阵与来源
 
@@ -146,7 +146,7 @@ stop/cancel 保存失败时保留本运行的内存阻断，返回未持久确�
 | group starting | 当前成员所需依赖有有效存活证据 | 失败冻结该组剩余步骤，相应未运行成员保存组失败抑制 |
 | group terminal | 成员完成或被明确中止，必要清理结束 | 已运行者不回滚，独立组仍推进并分别汇总 |
 
-普通停止失败但实际 absent 仍是失败，不为获得成功码再调用强停，也不进入该目标的重启启动。普通停止失败、原实例仍可确认且执行器清理完成时，强停成功并确认整个目标 absent，可以按协议记为“经强停完成”。此规则由 [执行适配器](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) 返回四层结果，协调器不能只读取 observed_liveness 来覆盖错误。
+普通停止失败但实际 absent 仍是失败，不为获得成功码再调用强停，也不进入该目标的重启启动。普通停止失败、原实例仍可确认且执行器清理完成时，强停成功并确认整个目标 absent，可以按协议记为“经强停完成”。此规则由 [执行适配器](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) 返回四层结果，协调器不能只读取 observed_liveness 来覆盖错误。
 
 强组失败时，已放行的并行步骤仍按真实结果收尾；立即禁止其后续新步骤，不承诺撤销已发生变化。抑制绑定失败组的 root_operation_id 和目标，已运行成员不自动停服。若成员结果暂未知，先保留 SafetyBlock，核实未运行后保存相应抑制，不在未知窗口补启动。
 
@@ -166,7 +166,7 @@ stop/cancel 保存失败时保留本运行的内存阻断，返回未持久确�
 
 解除 Suppression 的请求指定 source_id/root_operation_id 和选中目标交集。例如来源覆盖 A/B，只启动 A 只解除 A 对应部分。任务完成只释放该任务的暂停和 Claim，不触及用户暂停或其他任务；SafetyBlock 仅在重新核实/清理事实满足后解除。
 
-新 ManagerRun 放弃旧未完成退出时，原 ExitOperation 的未派发步骤失效，与该退出同根的派生组失败抑制一并解除；旧执行器、未知实例和其他根操作限制保留。这个行为由 [驻留生命周期模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/04-MANAGER-LIFECYCLE.md) 发起，同一快照保存放弃及来源解除，普通客户端重连不触发它。
+新 ManagerRun 放弃旧未完成退出时，原 ExitOperation 的未派发步骤失效，与该退出同根的派生组失败抑制一并解除；旧执行器、未知实例和其他根操作限制保留。这个行为由 [驻留生命周期模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/04-MANAGER-LIFECYCLE.md) 发起，同一快照保存放弃及来源解除，普通客户端重连不触发它。
 
 ## 8. 观察与业务卡死状态机
 

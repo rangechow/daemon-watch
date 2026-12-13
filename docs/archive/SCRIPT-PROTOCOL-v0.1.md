@@ -1,11 +1,11 @@
-# deamon-watch 业务脚本接入协议
+# daemon-watch 业务脚本接入协议
 
 文档版本：0.1  
 线协议：`dw-script-v1`  
 状态：技术设计契约草案，尚未实现  
 日期：2026-12-04  
-需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)  
-所属方案：[技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)
+需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)\
+所属方案：[技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)
 
 本协议规定 dw 如何调用业务方的 Python、shell 或其他可执行脚本，如何识别业务实例，以及何时可以认定 start/stop 等操作完成。协议与语言无关，不嵌入 NRC 的服务名称、日志规则或卡死判据。本文只定义接口、行为和验收，不提供实现代码。
 

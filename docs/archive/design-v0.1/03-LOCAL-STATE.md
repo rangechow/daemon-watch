@@ -3,7 +3,7 @@
 版本：0.1  
 日期：2026-12-04  
 状态：详细设计，尚未实现  
-基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)
+基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)、[总体技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)
 
 本模块负责把已确认的控制决定保存到本地文件，并准确报告“已提交、确定未提交、提交未知”。采用单个权威 state.json 完整快照，不使用数据库、提交日志回放或每服务独立覆盖文件。业务副作用的事实核实由执行模块负责，存储模块不能因为某个步骤记录较旧就决定重放脚本。
 
@@ -147,11 +147,11 @@ ResolveCommit 读取并校验当前 state.json：若为目标 commit_id，则重
 
 ## 8. 附属文件和回执
 
-配置候选发布先于 state 对其引用。崩溃发生在发布后、引用前，只留下可清理的无引用对象；反过来必须禁止。同一逻辑候选的有效值、执行环境和来源文件摘要一并冻结，详见 [配置模块](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/05-CONFIGURATION.md)。
+配置候选发布先于 state 对其引用。崩溃发生在发布后、引用前，只留下可清理的无引用对象；反过来必须禁止。同一逻辑候选的有效值、执行环境和来源文件摘要一并冻结，详见 [配置模块](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/05-CONFIGURATION.md)。
 
 ExitReceipt 至少含 project/store/run、operation_id、提交 revision/commit_id、清理结论、完成时间和回执版本；交接回执另含 candidate_digest、handoff_nonce、新 run 或明确失败。回执由已提交结果生成，独立原子发布。内容可以通过授权读取，但文件存在不等于 manager 已退出；调用者还须验证旧进程真实结束，新管理器还须取得项目锁。
 
-配置交接执行器不写 state.json，只在被授权的回执位置发布有限执行结果；新管理器取得唯一权后验证并归并，不能让两个进程同时更新控制快照。回执发布与验证约束见 [管理器生命周期](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/04-MANAGER-LIFECYCLE.md)。
+配置交接执行器不写 state.json，只在被授权的回执位置发布有限执行结果；新管理器取得唯一权后验证并归并，不能让两个进程同时更新控制快照。回执发布与验证约束见 [管理器生命周期](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/04-MANAGER-LIFECYCLE.md)。
 
 ## 9. 去重、保留与容量
 

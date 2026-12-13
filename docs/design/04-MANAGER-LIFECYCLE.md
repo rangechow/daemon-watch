@@ -39,7 +39,7 @@
 
 ## 2. 唯一管理权、发现与资源认领
 
-部署级锁位于固定系统/容器目录 `deployment_root/manager.lock`：Linux/容器的根目录为 `/var/lib/deamon-watch`，macOS 为 `/Library/Application Support/deamon-watch`。路径不由 YAML、用户 HOME、cwd、project_id 或 `state_dir` 决定；部署安装时准备目录、锁文件及运行身份权限。没有权限时明确失败，不能回退到用户私有锁或临时目录。宿主本机和各独立容器具有各自部署域；不将宿主所有容器合为一个实例配额，也不把同一容器的不同用户视为独立部署域。
+部署级锁位于固定系统/容器目录 `deployment_root/manager.lock`：Linux/容器的根目录为 `/var/lib/daemon-watch`，macOS 为 `/Library/Application Support/daemon-watch`。路径不由 YAML、用户 HOME、cwd、project_id 或 `state_dir` 决定；部署安装时准备目录、锁文件及运行身份权限。没有权限时明确失败，不能回退到用户私有锁或临时目录。宿主本机和各独立容器具有各自部署域；不将宿主所有容器合为一个实例配额，也不把同一容器的不同用户视为独立部署域。
 
 启动顺序固定为验证入口与权限 → 取得 DeploymentLease → 核实部署发现记录 → 取得 ProjectLease → 校验固定 store_id 和权威状态位置 → 接续。除解析和读取用于分类的信息外，拿到三把锁前不得写控制状态、发布 manager 入口、核实并接管业务或派发脚本。改变项目、配置、状态目录或用户均不能绕过 DeploymentLease；项目目录迁移仍须显式完成，不能初始化另一份状态后接管同一项目。
 

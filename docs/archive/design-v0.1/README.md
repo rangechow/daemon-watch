@@ -3,8 +3,8 @@
 版本：0.1  
 日期：2026-12-04  
 状态：模块设计草案，供接口与行为评审；不包含实现代码  
-需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)  
-架构基线：[技术设计 v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)
+需求基线：[PRD 1.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)\
+架构基线：[技术设计 v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)
 
 七份模块文档把已认可的总体方案细化为资源所有权、状态转换、消息契约、失败路径和验收场景。继续使用 Rust、每项目一个驻留管理器、单个本地状态快照，以及前后台两种服务适配；不修改首版产品范围，不引入 SQLite、业务 ready、自动扩围或工作流平台。
 
@@ -12,14 +12,14 @@
 
 | 文档 | 主要解决的问题 | 总体设计对应 |
 |---|---|---|
-| [01 操作协调与自动恢复](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md) | 谁决定下一步、何时持久受理、停止如何优先、依赖/强组/恢复如何推进 | §3—4、§6、§8—9 |
-| [02 执行器与服务适配](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) | 进程归谁等待、执行许可怎样放行、如何确认真实实例及必要清理 | §5.4、§6.3、§7 |
-| [03 本地状态存储](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/03-LOCAL-STATE.md) | state.json 保存什么、提交未知怎样接续、损坏及满盘时如何限制 | §6、§10—11 |
-| [04 管理器生命周期](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/04-MANAGER-LIFECYCLE.md) | 驻留/唯一权、正常及失败退出、新 run 接续、配置交接和监督 | §5.3、§10 |
-| [05 配置加载与生效](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/05-CONFIGURATION.md) | YAML 存在性合并、环境/来源、能力校验、冻结候选及旧控制归并 | §5 |
-| [06 输出与交互终端](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md) | 日志连续性、无客户端排空、工具重连、输入撤销及敏感内容留存 | §12—13 |
-| [07 API 与客户端](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/07-API-AND-CLIENTS.md) | 读取/控制能力、请求去重、两类等待、CLI/TUI 一致行为 | §11—12、§14 |
-| [业务脚本协议](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md) | dw-script-v1 字段、身份判定、启停结果矩阵与旧脚本兼容 | 独立线协议契约，02 负责接入 |
+| [01 操作协调与自动恢复](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/01-COORDINATION-AND-RECOVERY.md) | 谁决定下一步、何时持久受理、停止如何优先、依赖/强组/恢复如何推进 | §3—4、§6、§8—9 |
+| [02 执行器与服务适配](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/02-EXECUTION-AND-ADAPTERS.md) | 进程归谁等待、执行许可怎样放行、如何确认真实实例及必要清理 | §5.4、§6.3、§7 |
+| [03 本地状态存储](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/03-LOCAL-STATE.md) | state.json 保存什么、提交未知怎样接续、损坏及满盘时如何限制 | §6、§10—11 |
+| [04 管理器生命周期](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/04-MANAGER-LIFECYCLE.md) | 驻留/唯一权、正常及失败退出、新 run 接续、配置交接和监督 | §5.3、§10 |
+| [05 配置加载与生效](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/05-CONFIGURATION.md) | YAML 存在性合并、环境/来源、能力校验、冻结候选及旧控制归并 | §5 |
+| [06 输出与交互终端](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/06-OUTPUT-AND-TERMINAL.md) | 日志连续性、无客户端排空、工具重连、输入撤销及敏感内容留存 | §12—13 |
+| [07 API 与客户端](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/07-API-AND-CLIENTS.md) | 读取/控制能力、请求去重、两类等待、CLI/TUI 一致行为 | §11—12、§14 |
+| [业务脚本协议](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md) | dw-script-v1 字段、身份判定、启停结果矩阵与旧脚本兼容 | 独立线协议契约，02 负责接入 |
 
 建议先评审 01、03、02 的“决定—保存—执行”链，再看 04、05 的启动/退出/配置链，最后评审 06、07 的客户端及数据通道。文档数量不代表 crate 数量；首版仍为一个 Cargo package、一个公开 dw 二进制和内部模块。
 

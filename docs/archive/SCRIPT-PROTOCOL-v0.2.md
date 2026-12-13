@@ -1,15 +1,15 @@
-# deamon-watch 业务脚本接入协议
+# daemon-watch 业务脚本接入协议
 
 文档版本：0.2  
 线协议：`dw-script-v1`  
 状态：技术设计契约草案，尚未实现  
 日期：2026-12-04  
-需求基线：[PRD 1.3](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)  
-所属方案：[技术设计 v0.5](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-DESIGN.md)
+需求基线：[PRD 1.3](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)\
+所属方案：[技术设计 v0.5](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-DESIGN.md)
 
 本协议规定 dw 如何调用业务方的 Python、shell 或其他可执行脚本，如何识别业务实例，以及何时可以认定 start/stop 等操作完成。协议与语言无关，不嵌入 NRC 的服务名称、日志规则或卡死判据。本文只定义接口、行为和验收，不提供实现代码。
 
-v0.2 仅同步部署单实例与 start/run 的架构基线，线协议仍为 `dw-script-v1`，请求/响应字段及业务结果契约不变。脚本不持有部署锁或项目锁；两种 manager 启动方式调用相同脚本协议。manager_run_id 标识逻辑运行，受控 exec 可在 PID 不变时更换该值，旧响应仍按原 run 拒绝污染新运行。历史见 [文档 v0.1](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/SCRIPT-PROTOCOL-v0.1.md)。
+v0.2 仅同步部署单实例与 start/run 的架构基线，线协议仍为 `dw-script-v1`，请求/响应字段及业务结果契约不变。脚本不持有部署锁或项目锁；两种 manager 启动方式调用相同脚本协议。manager_run_id 标识逻辑运行，受控 exec 可在 PID 不变时更换该值，旧响应仍按原 run 拒绝污染新运行。历史见 [文档 v0.1](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/SCRIPT-PROTOCOL-v0.1.md)。
 
 ## 1. 适用范围与职责
 

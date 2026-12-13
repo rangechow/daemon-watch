@@ -1,4 +1,4 @@
-# deamon-watch（dw）产品需求文档
+# daemon-watch（dw）产品需求文档
 
 文档版本：1.0  
 状态：首版需求基线  
@@ -18,7 +18,7 @@ dw 面向 macOS 与 Linux 的单机或单容器环境，通过已有管理脚本
 | 业务启动方式 | 保留现有脚本；dw 调用脚本提供的能力 |
 | 使用入口 | 类似 PC 的 TUI、内置交互终端与行为一致的 CLI |
 | 通用性 | 从 NRC 场景提炼需求，不包含 NRC 服务名、目录、计数规则或业务协议 |
-| 产品名称 | 沿用 deamon-watch，简称 dw |
+| 产品名称 | 沿用 daemon-watch，简称 dw |
 | 使用环境 | macOS 与 Linux；单机或单容器 |
 | 服务数量 | 暂不设产品层面的明确数量上限；性能在约定负载下验证 |
 | 首次接入 | 所选启用服务立即启动并启用自动恢复；已有正常实例先确认再接续 |
@@ -478,10 +478,10 @@ YAML 配置与操作界面的分工：
 
 ## 参考资料与历史版本
 
-- [PC 对照依据](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-REFERENCE.md)：能力、源码与产品取舍。
-- [PC 全版本发布审阅](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-RELEASE-AUDIT.md)：截至 2026-12-03 的全部 73 条公开 Release、79 个远程 tag，以及历史修复、当前静态风险和设计差异。
-- [发布覆盖清单](/Users/zhouyuan/Develop/github/deamon-watch/docs/research/pc-release-inventory.json)：版本来源、时间、摘要和覆盖核验信息。
-- [PRD 0.3 历史快照](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/PRD-v0.3.md)：发布研究中的旧功能与验收映射基线；已被本版需求替代。
-- [PRD 0.5 讨论稿快照](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/PRD-v0.5.md)：整理本版前的需求记录。
+- [PC 对照依据](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-REFERENCE.md)：能力、源码与产品取舍。
+- [PC 全版本发布审阅](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-RELEASE-AUDIT.md)：截至 2026-12-03 的全部 73 条公开 Release、79 个远程 tag，以及历史修复、当前静态风险和设计差异。
+- [发布覆盖清单](/Users/zhouyuan/Develop/github/daemon-watch/docs/research/pc-release-inventory.json)：版本来源、时间、摘要和覆盖核验信息。
+- [PRD 0.3 历史快照](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/PRD-v0.3.md)：发布研究中的旧功能与验收映射基线；已被本版需求替代。
+- [PRD 0.5 讨论稿快照](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/PRD-v0.5.md)：整理本版前的需求记录。
 
 历史资料中的业务就绪判断、候选范围及旧默认行为不覆盖本版已确认要求。本文是产品需求基线，不代表软件已经实现或通过验收。

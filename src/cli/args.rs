@@ -2,7 +2,7 @@ use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "dw", version, about = "deamon-watch: resident manager for foreground and daemon services")]
+#[command(name = "dw", version, about = "daemon-watch: resident manager for foreground and daemon services")]
 pub struct Cli {
     /// Deployment root (also DW_ROOT); defaults to deployment-root beside the executable, then system settings.
     #[arg(long, global = true, env = "DW_ROOT")]

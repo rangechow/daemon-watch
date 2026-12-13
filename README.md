@@ -1,4 +1,4 @@
-# deamon-watch (`dw`)
+# daemon-watch (`dw`)
 
 [Quick start](#get-started) · [TUI keys](#tui-keys) · [Example YAML](examples/demo/dw.yaml) · [Changelog](CHANGELOG.md) · [简体中文](docs/USAGE.md)
 
@@ -25,11 +25,11 @@
 
 ### 1. Build and check the demo
 
-Use a fresh shell with Rust 1.89 or newer, Cargo and a system C toolchain. The demo also uses `/bin/sh` and `/usr/bin/python3`. If you [downloaded the source](https://github.com/rangechow/deamon-watch/archive/refs/heads/main.zip), start at the build command in the repository root.
+Use a fresh shell with Rust 1.89 or newer, Cargo and a system C toolchain. The demo also uses `/bin/sh` and `/usr/bin/python3`. If you [downloaded the source](https://github.com/rangechow/daemon-watch/archive/refs/heads/main.zip), start at the build command in the repository root.
 
 ```sh
-git clone https://github.com/rangechow/deamon-watch.git
-cd deamon-watch
+git clone https://github.com/rangechow/daemon-watch.git
+cd daemon-watch
 cargo build --release --locked
 export PATH="$PWD/target/release:$PATH"
 dw --version

@@ -1,9 +1,9 @@
-# deamon-watch 技术设计方案
+# daemon-watch 技术设计方案
 
 文档版本：0.5  
 状态：Rust 实现语言已确认；技术设计草案，供评审  
 日期：2026-12-04  
-需求基线：[PRD 1.3](/Users/zhouyuan/Develop/github/deamon-watch/docs/PRD.md)
+需求基线：[PRD 1.3](/Users/zhouyuan/Develop/github/daemon-watch/docs/PRD.md)
 
 本方案覆盖首版全部 14 个功能域与 A01—A64 验收要求。已确认使用 Rust 实现，采用单二进制、每台机器或每个独立容器一个驻留管理器；该管理器管理一个项目，项目可包含多个服务、分组和合并后的 YAML。CLI/TUI 可以多个，前后台两种服务适配器、任务和工具终端均独立于客户端连接。`dw start` 后台启动，`dw run` 前台常驻，两者共用唯一管理权和业务控制规则。业务方可继续提供 Python、shell 或其他可执行程序，通过声明命令接入。配置示例、对象字段、接口及目录均为设计约定，本轮不创建实现代码、运行配置或构建工程。
 
@@ -30,13 +30,13 @@ dw 保持通用，不引入 NRC 的服务名称、日志格式或业务判据；
 
 状态文件 IO 放在专用写入线程，客户端读取协调器快照；只有完整快照持久提交确认后，才放行业务副作用。不引入 WAL 或依赖事件日志回放的自制存储引擎。完整写入、原子替换、同步失败与损坏接续规则见第 6 节。
 
-v0.4 已改用本地文件存储并补齐 [业务脚本接入协议](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)。本次 v0.5 按 PRD 1.3 将唯一管理权提升为机器/容器级，补齐双启动入口、重复启动、发现权限及保留启动模式的配置交接。历史保留 [v0.1](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/TECHNICAL-DESIGN-v0.1.md)、[v0.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/TECHNICAL-DESIGN-v0.2.md)、[v0.3](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/TECHNICAL-DESIGN-v0.3.md)、[v0.4](/Users/zhouyuan/Develop/github/deamon-watch/docs/archive/TECHNICAL-DESIGN-v0.4.md)，此前审阅见 [v0.2 整体审阅记录](/Users/zhouyuan/Develop/github/deamon-watch/docs/TECHNICAL-REVIEW-v0.2.md)。
+v0.4 已改用本地文件存储并补齐 [业务脚本接入协议](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)。本次 v0.5 按 PRD 1.3 将唯一管理权提升为机器/容器级，补齐双启动入口、重复启动、发现权限及保留启动模式的配置交接。历史保留 [v0.1](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/TECHNICAL-DESIGN-v0.1.md)、[v0.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/TECHNICAL-DESIGN-v0.2.md)、[v0.3](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/TECHNICAL-DESIGN-v0.3.md)、[v0.4](/Users/zhouyuan/Develop/github/daemon-watch/docs/archive/TECHNICAL-DESIGN-v0.4.md)，此前审阅见 [v0.2 整体审阅记录](/Users/zhouyuan/Develop/github/daemon-watch/docs/TECHNICAL-REVIEW-v0.2.md)。
 
-重点模块在 [详细设计索引 v0.2](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/README.md) 中展开为七份文档，补充资源所有权、状态转换、接口契约、失败处理与验收场景；以本 v0.5 为架构基线。
+重点模块在 [详细设计索引 v0.2](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/README.md) 中展开为七份文档，补充资源所有权、状态转换、接口契约、失败处理与验收场景；以本 v0.5 为架构基线。
 
 ## 2. PC 实现依据与采用边界
 
-源码基线固定为本地 PC 提交 `190d0262d156e3727206cbacce38c03adf409450`。此前 [发布审阅](/Users/zhouyuan/Develop/github/deamon-watch/docs/PC-RELEASE-AUDIT.md) 覆盖截至 2026-12-03 的 73 条公开 Release、79 个 tag；其中旧 PRD 映射只作历史依据，需求以 1.3 为准。PC 引用为源码静态对照，不把未执行的测试或源码风险推断写成已复现问题。
+源码基线固定为本地 PC 提交 `190d0262d156e3727206cbacce38c03adf409450`。此前 [发布审阅](/Users/zhouyuan/Develop/github/daemon-watch/docs/PC-RELEASE-AUDIT.md) 覆盖截至 2026-12-03 的 73 条公开 Release、79 个 tag；其中旧 PRD 映射只作历史依据，需求以 1.3 为准。PC 引用为源码静态对照，不把未执行的测试或源码风险推断写成已复现问题。
 
 | PC 入口与证据 | dw 可借鉴 | dw 的独立设计 |
 |---|---|---|
@@ -210,7 +210,7 @@ IO 任务持有增量解码器、完整帧缓冲及写入偏移。select! 或超
 
 ### 5.2 配置形态示例
 
-以下数值仅说明字段类型与关系，不是首版性能指标或业务默认参数。`daemon` 的脚本接口概要见第 7 节，完整请求、响应及兼容规则见 [脚本协议](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)。
+以下数值仅说明字段类型与关系，不是首版性能指标或业务默认参数。`daemon` 的脚本接口概要见第 7 节，完整请求、响应及兼容规则见 [脚本协议](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)。
 
 ```yaml
 schema_version: 1
@@ -302,7 +302,7 @@ tools:
 | `detached`（start） | 旧 manager 创建并登记一个脱离终端的有限交接执行器；它验证成功 ExitReceipt、旧进程真正结束及旧管理权释放，再按冻结凭据启动后继 | helper 不管理业务、不继承两把管理锁或状态写句柄；后继重新按顺序取锁。其他合法启动先取得锁时报告冲突，不能抢占或多开 |
 | `foreground`（run） | 旧运行完成清理、持久交接准备和任务/线程排空后，由原进程受控 exec 为同一可信 dw 后继；专用交接只转移 DeploymentLease、ProjectLease 与已验证凭据 | 保持 OS PID 和外部托管关系，生成新 run_id；独立交接准备回执不是进程退出回执。不得 fork 后让原 run 退出 |
 
-exec 前必须冻结 argv/env、停止运行时及写线程、关闭旧入口和无关 FD，只有受控后继所需锁临时允许跨 exec。后继核对部署/项目/store、锁描述符与 nonce，再恢复非继承设置、加载原候选并自提交 applied。旧前端和 PTY 不跨 run 复活；PID 未变不能视作同一运行。平台最小替换端口避免额外 cwd/stdio/身份预处理；exec 返回失败且状态可恢复时恢复锁设置并重建受限诊断入口，保留已停结果和抑制，报告应用失败。若已不可恢复则明确异常中断，不能假报 applied。完整边界见 [管理器生命周期](/Users/zhouyuan/Develop/github/deamon-watch/docs/design/04-MANAGER-LIFECYCLE.md)。
+exec 前必须冻结 argv/env、停止运行时及写线程、关闭旧入口和无关 FD，只有受控后继所需锁临时允许跨 exec。后继核对部署/项目/store、锁描述符与 nonce，再恢复非继承设置、加载原候选并自提交 applied。旧前端和 PTY 不跨 run 复活；PID 未变不能视作同一运行。平台最小替换端口避免额外 cwd/stdio/身份预处理；exec 返回失败且状态可恢复时恢复锁设置并重建受限诊断入口，保留已停结果和抑制，报告应用失败。若已不可恢复则明确异常中断，不能假报 applied。完整边界见 [管理器生命周期](/Users/zhouyuan/Develop/github/daemon-watch/docs/design/04-MANAGER-LIFECYCLE.md)。
 
 两条路径均独立于提交 CLI，使用有限截止时间、唯一 nonce 和可查询回执。旧清理失败不交接；异常消失或缺少所需准备/退出证据不盲目重放。detached helper 具有专用角色，不作为退出时必须终止的普通维护任务，也不成为第二个驻留管理器。后继失败或客户端断线时，原 operation_id 仍可查询；显式恢复复用原候选/操作身份并重新核实现场，不自动回滚已停业务。
 
@@ -455,7 +455,7 @@ stdio、控制 FD、CLOEXEC、进程组/会话和信号状态在 exec 前明确�
 
 发信号前重新确认身份及管理范围；平台可提供稳定进程句柄时优先使用，其他平台在身份不确定时拒绝处置。PID 文件只是定位线索。僵尸进程不能用“信号发送成功”证明已清理；等待与停止结果必须明确它仍是僵尸或清理未完成。
 
-主进程结束但已知成员残留时，保留原代次管理边界；仅允许针对逐项核实身份的旧成员执行停止/强停清理，不处置复用 PID 或同名替换实例。清理前不视为整个目标 absent，也不因主 PID 已消失放开新启动；具体协议见 [实例及管理范围](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)。
+主进程结束但已知成员残留时，保留原代次管理边界；仅允许针对逐项核实身份的旧成员执行停止/强停清理，不处置复用 PID 或同名替换实例。清理前不视为整个目标 absent，也不因主 PID 已消失放开新启动；具体协议见 [实例及管理范围](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)。
 
 ### 7.2 前台适配器
 
@@ -476,7 +476,7 @@ stdio、控制 FD、CLOEXEC、进程组/会话和信号状态在 exec 前明确�
 
 提供两种无需 dw 插件的实例定位形式：声明的结构化 inspect，以及具有完整身份/不存在判定契约的 PID 文件内置适配器。受管能力不足时报配置/接入错误；只能由用户显式选择观察模式，不能静默降级。
 
-统一使用 [dw-script-v1 业务脚本协议](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)，该文档是请求/响应字段、动作前后条件及结果矩阵的定义；不再分别使用 inspect/check 的独立草案协议。脚本仅获得本次不可变请求，不读写 dw 控制状态文件。
+统一使用 [dw-script-v1 业务脚本协议](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)，该文档是请求/响应字段、动作前后条件及结果矩阵的定义；不再分别使用 inspect/check 的独立草案协议。脚本仅获得本次不可变请求，不读写 dw 控制状态文件。
 
 | 协议部分 | 必须遵守的规则 |
 |---|---|
@@ -556,7 +556,7 @@ stdio、控制 FD、CLOEXEC、进程组/会话和信号状态在 exec 前明确�
 
 实例存活使用 `alive / absent / zombie / unknown`；业务卡死使用 `not_configured / checking / pass / fail / unknown`，同时展示阈值确认结果、最近有效时间和过期状态。进程存在、退出码 0、无日志或单次 CPU 数值不能替代业务卡死判据。
 
-提供 exec 和 HTTP 检查执行器。exec 卡死检查使用 `dw-script-v1` 的 `action: check`，声明当前实例、`pass/fail/unknown` 及原因；字段与解析规则见 [脚本协议](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)。HTTP 检查声明允许状态码、响应条件与实例关联依据，限制响应体大小。业务明确失败与检查自身执行错误分开：超时、权限、解析或连接错误默认是 unknown，不自动推断业务卡死。HTTP 成功不能替代后台实例身份确认。
+提供 exec 和 HTTP 检查执行器。exec 卡死检查使用 `dw-script-v1` 的 `action: check`，声明当前实例、`pass/fail/unknown` 及原因；字段与解析规则见 [脚本协议](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)。HTTP 检查声明允许状态码、响应条件与实例关联依据，限制响应体大小。业务明确失败与检查自身执行错误分开：超时、权限、解析或连接错误默认是 unknown，不自动推断业务卡死。HTTP 成功不能替代后台实例身份确认。
 
 检查结果绑定实例、配置与检查代际。单服务同类检查不重叠堆积；总检查并发、单次执行、清理和输出均有上限。检查轮次取消后增加代际，迟到回调只可记录历史；下次只读检查仍可运行。检查资源耗尽产生“检查延迟/未知”，不合成为服务死亡。
 
@@ -585,8 +585,8 @@ stdio、控制 FD、CLOEXEC、进程组/会话和信号状态在 exec 前明确�
 
 | 部署配置 | 固定 `deployment_root` | 前置条件 |
 |---|---|---|
-| Linux 原生或独立容器 | `/var/lib/deamon-watch` | 安装或容器镜像/卷准备目录与服务身份；容器使用自己的可写锁根 |
-| macOS 原生 | `/Library/Application Support/deamon-watch` | 系统级安装准备目录与服务身份；所有用户发现同一部署域 |
+| Linux 原生或独立容器 | `/var/lib/daemon-watch` | 安装或容器镜像/卷准备目录与服务身份；容器使用自己的可写锁根 |
+| macOS 原生 | `/Library/Application Support/daemon-watch` | 系统级安装准备目录与服务身份；所有用户发现同一部署域 |
 
 根目录中的 `deployment.json` 记录安装级 deployment_id 与 machine/container 范围，`manager.lock` 是稳定 OS 排他锁锚点。路径来自部署安装配置，不能由项目 YAML、CLI、UID、cwd 或 state_dir 改写；身份记录不生成第二把锁。普通启动不自动提权，目录缺失/权限不足时报告部署未就绪，不回退用户目录或临时目录。容器范围由部署配置明确，不靠 PID 数字猜测；目录及锁文件由可信服务身份管理，客户端只有所需发现和入口访问权。
 
@@ -902,7 +902,7 @@ SDK 连接池按 project、run、socket 路径及 capability 隔离，--read-onl
 
 单位验证针对状态归约、计划和序列边界；集成验证使用真实 OS 进程、UDS、PTY 与文件轮转；Linux/macOS 均执行平台适配测试。Rust 编译检查与 Clippy 用于类型和静态问题，并发仍需可控调度、取消交错及压力验证，不能把编译通过当成进程身份、跨进程状态或崩溃一致性已经正确。
 
-脚本接入验收增加 Python 虚拟环境、shell 参数含空格/等号、解释器缺失、输出缓冲、脚本后台化及子进程遗留；完整场景见 [脚本协议 §10](/Users/zhouyuan/Develop/github/deamon-watch/docs/SCRIPT-PROTOCOL.md)，覆盖退出码/响应/实际状态矩阵、PID 复用、旧响应、多个候选、僵尸、截止时间及强停范围。
+脚本接入验收增加 Python 虚拟环境、shell 参数含空格/等号、解释器缺失、输出缓冲、脚本后台化及子进程遗留；完整场景见 [脚本协议 §10](/Users/zhouyuan/Develop/github/daemon-watch/docs/SCRIPT-PROTOCOL.md)，覆盖退出码/响应/实际状态矩阵、PID 复用、旧响应、多个候选、僵尸、截止时间及强停范围。
 
 本地文件验收增加部分写入、空间不足、文件/目录同步失败、rename 前后崩溃、提交确认丢失、临时文件残留、权威快照缺失/损坏、初始化中断、未知新版本、迁移失败及备份不可自动回退；同时核对同一快照中的意图、预算、操作和计划票据一致，完整快照开销计入容量验收。它们细化 A17—A20、A27、A40、A45、A46、A48、A50、A56、A60 的执行方式，不改变原通过条件。本轮仅规定验证场景，尚未运行实现测试。
 

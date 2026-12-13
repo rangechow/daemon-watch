@@ -1,4 +1,4 @@
-# deamon-watch 技术设计 v0.2 整体审阅
+# daemon-watch 技术设计 v0.2 整体审阅
 
 日期：2026-12-04<br>
 需求基线：[PRD 1.2 冻结快照](archive/PRD-v1.2.md)<br>

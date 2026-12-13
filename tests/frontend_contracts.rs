@@ -459,7 +459,7 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.send(b"A");
     tui.wait("About dw");
     tui.wait(concat!("dw ", env!("CARGO_PKG_VERSION")));
-    tui.wait("https://github.com/rangechow/deamon-watch");
+    tui.wait("https://github.com/rangechow/daemon-watch");
     tui.wait("selected: a");
     tui.send(b"\x1b");
     tui.wait_absent("About dw");

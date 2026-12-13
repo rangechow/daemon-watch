@@ -1,8 +1,8 @@
 [package]
 name = "dw"
-version = "1.5.0"
+version = "2.0.0"
 edition = "2024"
-repository = "https://github.com/rangechow/deamon-watch"
+repository = "https://github.com/rangechow/daemon-watch"
 
 [dependencies]
 anyhow = "1.0.105"
