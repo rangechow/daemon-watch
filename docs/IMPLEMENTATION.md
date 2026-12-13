@@ -1,6 +1,6 @@
 # dw implementation status
 
-This map covers **dw 1.3.1** and the [PRD](PRD.md).
+This map covers **dw 1.3.2** and the [PRD](PRD.md).
 The per-scenario evidence and remaining environment-specific checks are recorded in
 [PRD acceptance](PRD-ACCEPTANCE.md). Test names below describe coverage, not an assertion
 that every platform or every clause of a scenario has passed.

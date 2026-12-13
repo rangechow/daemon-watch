@@ -1,22 +1,133 @@
 # dw 使用指南
 
-第一次使用，可先编译 `dw`，运行仓库自带的三个服务，再查看它们的状态和日志。已有自己的服务时，可直接看[项目配置与服务接入](#为自己的项目写配置)。
+**只重启 API 和 worker，数据库还能一直跑吗？** 用仓库自带的三个示例服务试一次。你可以先看重启计划，确认数据库不在目标列表里，再对比操作前后的进程 ID。
+
+[编译](#编译) · [跑通示例](#跑通仓库示例) · [接入自己的服务](#为自己的项目写配置) · [日常操作](#日常操作) · [常见问题](#遇到问题时) · [更新记录](../CHANGELOG.md) · [English](../README.md)
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/dw-tui.png">
+  <img src="assets/dw-tui.gif" width="100%" alt="dw 示例中的 db、api 和 worker 都在运行。演示在终端暂停 API 日志，查看 CPU 与内存，再切到数据库文件日志。">
+</picture>
+
+`dw` 在 Linux 和 macOS 上运行。它可以直接启动前台进程，也能通过已有的管理脚本接管后台服务。关闭查看日志的终端后，管理器仍会继续巡检、采集日志并执行已配置的恢复策略。
+
+| 你现在想做什么 | 从这里开始 |
+| --- | --- |
+| 接入一个服务 | [前台命令](#可以在前台运行的程序) · [已有后台脚本](#已经由脚本启动到后台的程序) · [依赖与分组](#依赖耦合与分组阶段) |
+| 定位问题 | [TUI 快捷键](#tui会话与维护清理) · [文件日志轮转](#持续读取轮转日志) · [CPU 与内存趋势](#主进程资源统计) |
+| 调整运行中的项目 | [传递启动参数](#在-start-和-restart-时传递启动参数) · [修改并应用配置](#修改并应用配置) · [配置文件预览](#在-tui-查看服务配置文件) |
+| 部署到服务器 | [设置部署目录](#固定程序使用的部署目录) · [Linux 与 systemd](LINUX.md) · [脚本协议](SCRIPT-PROTOCOL.md) · [资源开销实测](RESOURCE-USAGE.md) |
 
 ## 编译
 
-源码构建需要 Rust 1.89 或更新；运行发布版 `dw` 不需要安装 Rust。Tencent Linux x86_64（内核 3.10、glibc 2.17）的构建、发布验证、跨用户授权及 systemd 219 注意事项见 [Linux 部署与发布](LINUX.md)。
+如果已经有适用平台的 `dw` 二进制文件，运行时无需安装 Rust。下文使用仓库内的 [demo 配置](../examples/demo/dw.yaml)和[示例脚本](../examples/demo/admin/daemon.py)。
 
-先准备稳定版 Rust、Cargo 和系统 C 链接器。首次安装可使用 rustup，已有工具链过旧时可运行 `rustup update stable`。macOS 缺少编译工具时，可用 `xcode-select --install` 安装 Command Line Tools。[Rust 安装说明](https://rust-lang.org/learn/get-started/) · [Apple 命令行工具安装说明](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)
+源码构建需要 Rust 1.89 或更新版本、Cargo 和系统 C 工具链。首次安装可参考 [Rust 安装说明](https://rust-lang.org/learn/get-started/)。已有 rustup 时可用 `rustup update stable` 更新。macOS 缺少编译工具时，可用 `xcode-select --install` 安装 [Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)。
 
-从仓库根目录构建并确认二进制可用。
+新开一个终端，依次执行以下命令。已有源码时，进入仓库根目录，从 `cargo build` 开始。
 
 ```sh
-cargo +stable build --release --locked
+git clone https://github.com/rangechow/deamon-watch.git
+cd deamon-watch
+cargo build --release --locked
 export PATH="$PWD/target/release:$PATH"
 dw --version
 ```
 
-产物是 `target/release/dw`，`dw --version` 显示当前版本号。上面的 `PATH` 只在当前 shell 及其子进程生效。若要在其他终端长期使用，可以把这个二进制安装到自己的 `PATH` 目录中。要运行仓库测试，执行 `cargo +stable test --locked`，端到端和终端测试需要环境允许创建本地 Unix 套接字和 PTY。
+可执行文件是 `target/release/dw`。这次修改的 `PATH` 只影响当前终端及其子进程。要在其他终端使用，可将二进制文件安装到已有的 `PATH` 目录中。开发者可用 `cargo test --locked` 运行测试，需要本机没有其他 dw 管理器，并允许创建本地 Unix 套接字和伪终端。
+
+## 跑通仓库示例
+
+### 1. 先检查配置和运行环境
+
+示例里的 `db` 是一个写日志的模拟数据库，使用 `/usr/bin/python3` 启停和检查。`api` 和 `worker` 通过 `/bin/sh` 启动。下面两条命令不会启动任何服务。
+
+```sh
+dw config validate -f examples/demo/dw.yaml
+dw instances list
+```
+
+第一条应显示 `valid: project demo (3 services)`。第二条用来检查当前管理器。**同一台机器或独立容器中只能运行一个 dw 管理器。** 如果已有管理器或管理器锁正被占用，请换到空闲机器或独立容器试用。临时目录只隔离示例文件，不能绕过这把锁。
+
+### 2. 从临时副本启动
+
+留在仓库根目录，把配置和脚本复制到一个空目录。这样不会沿用上次演示留下的 PID 文件或日志。
+
+```sh
+DEMO_DIR=$(mktemp -d /tmp/dw-demo.XXXXXX)
+mkdir "$DEMO_DIR/project"
+cp -R examples/demo/dw.yaml examples/demo/admin "$DEMO_DIR/project/"
+export DW_ROOT="$DEMO_DIR/deploy"
+export DEMO_STATE_DIR="$DEMO_DIR/project/run"
+
+dw deployment init
+dw start -f "$DEMO_DIR/project/dw.yaml"
+dw wait -s db,api,worker --condition alive --timeout 30s
+dw status
+```
+
+新部署会按 `db → api → worker` 的顺序启动。看到下面三行后，在 `dw status` 的 `PID` 列记下三个进程号。`alive` 表示进程存活，要判断业务是否可用，还需配置相应的业务检查。
+
+```text
+db: satisfied (liveness alive)
+api: satisfied (liveness alive)
+worker: satisfied (liveness alive)
+```
+
+`DW_ROOT` 保存管理器的套接字、项目状态和留存日志。`DEMO_STATE_DIR` 存放模拟数据库的 `db.pid`、`db.identity.json` 和 `db.log`。要在另一个终端查看，先用 `echo "$DW_ROOT"` 取得路径，再在新终端设置相同的 `DW_ROOT`，或使用 `dw --root <部署目录> status`。
+
+### 3. 看两种日志，切换到进程详情
+
+```sh
+dw tui --read-only
+```
+
+| 操作 | 你会看到什么 |
+| --- | --- |
+| 用 `↑` / `↓` 选中 `db` | `main` 源读取 `run/db.log`，每秒多一条 `db tick`。 |
+| 选中 `api` | 下方切换到标准输出，`api tick` 后的数字逐秒增加。 |
+| 按 `f`，等几秒再按一次 | 先暂停滚动，再回到最新输出。管理器在暂停期间继续采集。 |
+| 按 `v` | 查看主进程的 CPU 和内存。CPU 需要两次采样，间隔约 5 秒。再按一次回到日志。 |
+| 按 `q`，回到终端运行 `dw status` | 客户端已经退出，三个服务仍在运行，进程号没有变化。 |
+
+也可以直接从命令行读取。刚启动时如果文件日志为空，在命令末尾加 `--follow` 等待下一条，按 Ctrl-C 结束跟随。
+
+```sh
+dw logs --service api --tail 5
+dw logs --service db --source main --tail 5
+```
+
+从 1.3.1 起，`dw logs`、`dw events` 和 TUI 的 Logs 面板第一列按**查看端本地时区**显示管理器收到记录的时间。例如，UTC 02:30 收到的记录，在东八区显示为 10:30。读取 `--persisted` 历史记录时也会换算。服务自己写入正文的时间保持原样，`--format json` 的 `ts_ms` 仍是 Unix 毫秒时间戳。
+
+### 4. 先看计划，再决定是否重启
+
+```sh
+dw service deps
+dw service plan restart -s @backend
+```
+
+`plan` 只做预览。示例把 `api` 和 `worker` 放进了 `@backend` 分组，因此计划的 `targets` 只有这两个服务。`db` 也会出现在计划里，位置是 `out_of_scope_dependencies`。API 启动时依赖它，但这次重启不会操作它。
+
+想在**刚启动的示例**里验证这一点，确认目标后执行以下两条命令。`--project demo` 核对项目身份，`--yes` 确认操作，`--wait` 等到操作完成。
+
+```sh
+dw service restart -s @backend --project demo --yes --wait
+dw status
+```
+
+对比第 2 步的进程号。`api` 和 `worker` 已换成新进程，`db` 仍是原来的进程。还可以继续体验[维护任务与交互工具](#日常操作)，或直接结束演示。
+
+### 5. 结束演示
+
+```sh
+dw manager shutdown --project demo --stop-daemons db --wait
+dw instances list
+unset DW_ROOT DEMO_STATE_DIR
+```
+
+`--project demo` 先核对项目身份。管理器退出时主动停止前台服务，`--stop-daemons db` 让它一并关闭示例数据库。文件保留在 `$DEMO_DIR`，可以继续查看。
+
+正式部署请选择持久、可写的目录。平时若要保留后台服务，可用 `dw manager shutdown --wait`，下次启动时管理器会重新检查仍在运行的实例。旧版示例如仍有只记录 PID 的运行实例，先用原脚本正常停止再切换，新版不会仅凭 PID 认领旧实例。复用已经停服的部署时，可用 `dw service start -s db,api,worker --wait` 恢复服务的运行意图。
 
 ## 固定程序使用的部署目录
 
@@ -43,57 +154,6 @@ printf '%s\n' '../.dw-collection' > deployment-root
 同一机器或独立容器只允许一个管理器。`--root` 选择状态存储位置，不创建新的管理域；客户端从固定发现套接字取得实际管理器位置，并核验内核提供的对端 PID／UID；共享锁文件的内容只作诊断，不用于路由控制请求。macOS 的锁位于 `/tmp/deamon-watch-manager.lock`；Linux 锁名带 PID namespace 标识，以区分独立容器；同目录下对应的 `.discover.sock` 提供只读发现。不使用用户的 `TMPDIR`，也不能删除锁文件来解锁。异常退出若留下其他用户拥有的发现套接字，会明确拒绝启动，须由其所有者确认失效后清理；不会绕过它另开管理器。前台配置交接连续保留域、目录和项目三把锁。
 
 升级到 0.3.0 前，应先明确退出仍运行的旧版管理器；旧二进制没有新的域锁，无法通过升级文件追溯限制它。状态格式保留原字段，新清理记录有兼容缺省值。`DW_ROOT` 是 dw 的路由选项，不再默认继承为业务环境或配置插值来源；业务路径使用独立环境变量，或在 YAML／env_files 中显式声明。
-
-## 跑通仓库示例
-
-示例中，前台服务 `api` 依赖后台服务 `db`，前台服务 `worker` 又依赖 `api`。配置使用 `/usr/bin/python3` 和 `/bin/sh`。如果 Python 安装在其他位置，将下方示例副本的 `dw.yaml` 中所有 `/usr/bin/python3` 改为实际解释器的绝对路径。参见[示例配置](../examples/demo/dw.yaml)。
-
-**1. 在独立目录准备示例。** 从仓库根目录运行下面这组命令，后续示例命令沿用同一个终端。这样每次演练都有自己的数据库 PID 文件、日志和管理器状态。
-
-```sh
-DEMO_DIR=$(mktemp -d /tmp/dw-demo.XXXXXX)
-mkdir "$DEMO_DIR/project"
-cp -R examples/demo/dw.yaml examples/demo/admin "$DEMO_DIR/project/"
-cd "$DEMO_DIR/project"
-export DW_ROOT="$DEMO_DIR/deploy"
-export DEMO_STATE_DIR="$DEMO_DIR/project/run"
-dw deployment init
-```
-
-`DW_ROOT` 指定管理器的部署目录，用来保存锁、套接字和项目状态。一个部署目录同时只运行一个管理器，管理一个项目。`DEMO_STATE_DIR` 是示例脚本存放 `db.pid`、`db.identity.json` 和 `db.log` 的目录。旧版示例如仍有只记录 PID 的在运行实例，先用原脚本正常停止，再切换示例；新版不会仅凭 PID 认领旧实例。若另开终端查看，先用 `echo "$DW_ROOT"` 记下部署目录的绝对路径，在新终端设置相同的 `DW_ROOT`，也可以每次使用 `dw --root <部署目录> …`。正式部署请选择持久、可写的目录。
-
-**2. 校验配置并启动。** 校验会解析 YAML、检查字段和依赖关系。看到 `valid: project demo (3 services)` 后，启动管理器，再等待三个业务进程。
-
-```sh
-dw config validate -f dw.yaml
-dw start -f dw.yaml
-dw wait -s db,api,worker --condition alive --timeout 30s
-dw status
-```
-
-`start` 以后台方式启动管理器，首次使用这个部署时，默认纳入配置中的所有服务并启动其中启用且允许管理的服务。`status` 应显示三行，`db` 的 `MODE` 为 `daemon`，其余两行为 `foreground`，三者的 `LIVE` 均为 `alive` 且有 PID。`wait` 检查的是进程存活，应用能否对外提供服务还要用业务自身的探针确认。
-
-**3. 读取两种业务日志。** `api` 的标准输出由 dw 直接采集。`db` 写入自己的 `run/db.log`，在配置中为这个文件声明的日志源名是 `main`。
-
-```sh
-dw logs --service api --tail 5
-dw logs --service db --source main --tail 5
-```
-
-分别可看到 `api tick` 和 `db tick`。刚启动时文件日志可能还没有新行，可在对应命令末尾加 `--follow` 等下一条，按 Ctrl-C 退出跟随。要浏览服务列表和日志，可运行 `dw tui --read-only`，用方向键选服务、`?` 查看帮助、`q` 退出主界面。
-
-`dw logs`、`dw events` 和 TUI 的 Logs 面板第一列显示管理器收到记录的时间，按运行客户端的机器时区换算。例如，同一条 UTC 02:30 收到的记录，在东八区显示为 10:30。读取 `--persisted` 历史记录时也会换算。服务自己写入正文的时间保持原样，`--format json` 中的 `ts_ms` 仍是 Unix 毫秒时间戳。
-
-`main` 是配置给日志来源起的名字。服务有多个轮转文件时，也可以把它们归入同一个来源，见[持续读取轮转日志](#持续读取轮转日志)。
-
-**4. 结束演示。** 如果还要试后面的日常操作或配置更新，把这一步留到最后。
-
-```sh
-dw manager shutdown --stop-daemons db --wait
-dw instances list
-```
-
-第一条会停止前台服务、交互工具及点名的 `db`，等待管理器实际退出。`--stop-daemons` 可写稳定 ID，也可写 `@分组`（例如 `--stop-daemons @backend`），还可逗号组合；`--all-daemons` 表示一并停止全部已纳入的后台服务。两者互斥；分组为空、未知或展开结果与当前纳入范围不一致时直接报错，不会退化成“停掉全部后台”。此时 `instances list` 应显示 `no manager in deployment`。平时若要保留后台业务，用 `dw manager shutdown --wait`，下次管理器启动时会重新检查仍在运行的 daemon。显式停止 `db` 会保存停服意图。复用该部署做下一次演示时，可在管理器启动后执行 `dw service start -s db --wait`。
 
 ## 为自己的项目写配置
 
@@ -846,7 +906,7 @@ dw task run cleartsm -s @database,@cache --yes --wait
 
 ## 日常操作
 
-以下沿用正在运行的仓库示例。在准备 demo 的终端执行 `cd "$DEMO_DIR/project"` 和 `export DW_ROOT="$DEMO_DIR/deploy"`，确认 `dw status` 首行是 `project demo`。
+以下命令使用[正在运行的示例](#跑通仓库示例)。在结束演示前，留在启动它的终端，先确认 `dw status` 首行是 `project demo`。
 
 `INTENT` 列显示期望状态，`LIVE` 显示最近观测的进程状态，星号表示观测已过期。`HANG` 给出卡死检查结果，`RECOVERY` 显示自动恢复状态和已用次数。出现异常时，最后一列会显示进行中的操作或阻碍恢复的原因。
 
@@ -897,17 +957,17 @@ dw task run cleartsm -s @database,@cache --yes --wait
 
 ## 修改并应用配置
 
-修改示例副本的 `dw.yaml` 后，在刚才的示例目录、同一部署中执行下列命令。带 `-f` 的 `show-effective` 读取磁盘文件，省略 `-f` 则读取管理器当前使用的配置。
+在示例运行期间修改 `$DEMO_DIR/project/dw.yaml` 后，留在启动示例的终端执行下列命令。带 `-f` 的 `show-effective` 读取磁盘文件，省略 `-f` 则读取管理器当前使用的配置。
 
 ```sh
-dw config validate -f dw.yaml
-dw config show-effective -f dw.yaml
-dw config reload -f dw.yaml --wait
+dw config validate -f "$DEMO_DIR/project/dw.yaml"
+dw config show-effective -f "$DEMO_DIR/project/dw.yaml"
+dw config reload -f "$DEMO_DIR/project/dw.yaml" --wait
 dw config show-effective
 dw status
 ```
 
-`reload` 会预览并确认候选配置，在当前管理器内持久化后生效。管理器 PID、run ID、正在运行的服务实例和前端会话都保留，人工停服、暂停和已用恢复预算也不会清空。它始终等待持久化完成，`--wait` 可显式保留，`--wait-timeout` 默认 `300s`。脚本中使用 `dw config reload -f dw.yaml --yes --wait`。
+`reload` 会预览并确认候选配置，在当前管理器内持久化后生效。管理器 PID、run ID、正在运行的服务实例和前端会话都保留，人工停服、暂停和已用恢复预算也不会清空。它始终等待持久化完成，`--wait` 可显式保留，`--wait-timeout` 默认 `300s`。脚本中可用 `dw config reload -f "$DEMO_DIR/project/dw.yaml" --yes --wait`。
 
 启停、维护操作或工具尚未结束时，热加载会拒绝并提示稍后重试。切换期间会等待旧检查完成，并暂时拒绝新的执行请求；客户端超时不会取消后台切换，可用 `dw config show-effective` 核对结果。
 
@@ -917,13 +977,15 @@ dw status
 
 项目 ID、项目根目录、`frontend_sessions` 和 `access` 不能热改。权限变更需要重启以重新授权已有流式连接。以下 `limits` 项在启动时固定，修改后需使用 `config apply`：`log_history_bytes`、`log_history_records`、`max_line_bytes`、`max_operations_in_flight`、`max_sessions`、`check_concurrency`、`max_state_bytes`、`manager_log_bytes`、`manager_log_keep`。其他额度可热加载。切换项目仍需显式退出后启动，不能通过 apply 偷换项目。非法配置、预览后文件变化或旧配置版本变化均不会被静默应用。
 
-TUI 会在配置版本变化后刷新服务、维护命令和工具声明，保留当前会话。需要重启管理器应用时，仍使用 `dw config apply -f dw.yaml --wait`。`apply` 会列出影响范围，交互确认后重启管理器，并保留原来的后台或前台运行方式。前台服务在交接时会中断，后台服务继续运行；脚本可加 `--yes`。应用成功表示新管理器已加载候选配置，仍可用 `dw wait` 验证期望运行的服务。修改磁盘文件不会自动生效，`SIGHUP` 保持正常退出语义。
+TUI 会在配置版本变化后刷新服务、维护命令和工具声明，保留当前会话。需要重启管理器应用时，使用 `dw config apply -f "$DEMO_DIR/project/dw.yaml" --wait`。`apply` 会列出影响范围，交互确认后重启管理器，并保留原来的后台或前台运行方式。前台服务在交接时会中断，后台服务继续运行；脚本可加 `--yes`。应用成功表示新管理器已加载候选配置，仍可用 `dw wait` 验证期望运行的服务。修改磁盘文件不会自动生效，`SIGHUP` 保持正常退出语义。
 
 ## 遇到问题时
 
 | 现象 | 检查与处理 |
 | --- | --- |
 | `dw: command not found` 或无法连接管理器 | 前者先确认 `target/release/dw --version` 能在仓库根目录运行，再设置 `PATH`。连不上时运行 `dw deployment show` 和 `dw instances list`，核对 `DW_ROOT`、项目与进程。后台启动握手失败可看部署目录中的 `manager.log`。 |
+| 日志第一列比本地时间慢 8 小时 | 用 `dw --version` 确认客户端至少为 1.3.1，再核对 `date +%z` 和当前终端的 `TZ` 设置。更新客户端后重开 TUI 即可。日志正文中的时间由服务自行决定。 |
+| 日志右侧出现 `…`，或一条日志超过一屏 | 在 Logs 中按 `w` 折行、`+` 放大，用 `PgUp` / `PgDn` 翻页。`PgUp` 会暂停跟随，读完按 `f` 回到最新记录。若想左右移动，可在命令行运行 `dw logs --service api --tail 100 \| less -S`。 |
 | 校验通过，启动或等待仍失败 | 校验不会运行业务命令。核对配置中的解释器、命令的 `cwd`、文件权限及依赖状态。先看 `dw operation list`，再查该操作和 `dw events --tail 30`。demo 的 `db` 适配器日志可用 `dw logs --service db --source actions` 查看。 |
 | `LIVE` 显示 `unknown` 或服务没有自动拉起 | 对照 `dw status --format json` 中的观测原因、恢复预算及阻塞项，再看 `dw suppression list`。先修复定位、脚本或业务故障。恢复预算耗尽后可用 `dw recovery reset -s <服务ID>` 重置次数；若该服务声明了 `recovery.stable_reset`，持续存活达到窗口也会自动重置，`last_reset_source` 区分是 `explicit` 还是 `stable_window`。人工停服用 `service start` 恢复。 |
 | 需要保留现场或检查磁盘状态 | 管理器在线时运行 `dw diag bundle -o ./dw-diag`，默认收集管理器诊断信息并排除业务日志。管理器已退出后，运行 `dw state check --project demo` 校验该项目的持久状态并列出备份。 |
