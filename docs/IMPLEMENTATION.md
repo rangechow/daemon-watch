@@ -1,6 +1,6 @@
 # dw implementation status
 
-This map covers **dw 1.0.3** and the [PRD](PRD.md).
+This map covers **dw 1.3.1** and the [PRD](PRD.md).
 The per-scenario evidence and remaining environment-specific checks are recorded in
 [PRD acceptance](PRD-ACCEPTANCE.md). Test names below describe coverage, not an assertion
 that every platform or every clause of a scenario has passed.
@@ -69,6 +69,14 @@ projecting the response outside Core. Metrics-only updates wake readers without 
 the hook dispatcher. Configuration parsing and candidate publication use bounded blocking
 workers. Reload rechecks ownership and the expected revision after publication.
 
+`app/resources/sampler.rs` samples verified main processes about every five seconds.
+`history.rs` keeps up to 121 readings and 1,441 minute summaries per instance.
+`stats.rs` merges CPU time and elapsed time separately, and weights RSS by sample count.
+The sampler computes both windows outside the Core lock. Service snapshots share
+the recent points via `Arc`. The HTTP response adds those points only for the service
+selected by `resource_service`. CLI status and TUI use the same `process.window`
+and `process.day` summaries. Idle TUI redraws preserve a one-second countdown tick.
+
 ## Control contracts
 
 Observe-only daemons may omit start/stop commands; managed daemons must provide them.
@@ -116,10 +124,16 @@ fresh snapshot, and initial attachment uses the actual terminal size.
 Press `A` to open **About dw**. The popup shows the client build and repository URL
 from Cargo metadata. Its keyboard focus keeps service shortcuts inactive until it closes.
 
-Press `c` to browse a service’s [declared config sources](USAGE.md#在-tui-查看服务配置文件).
+Use `←` and `→` to move between Logs, Config and Detail. Config is available while
+connected if the service has [declared config sources](USAGE.md#在-tui-查看服务配置文件).
 `api/config_files.rs` checks the peer and configuration revision. `api/config_reader.rs`
 opens each path component relative to the preceding directory descriptor. The TUI
 discards late replies and keeps file names and contents out of session context.
+
+`dw logs`, `dw events` and the TUI format the manager's receive timestamp in the
+client's local time zone. JSON and disk records retain Unix milliseconds. The Logs
+panel marks clipped lines with `…` and pages by screen rows. While paused it tracks
+the bottom record and the row within it so new arrivals leave the view in place.
 
 The TUI inbox coalesces snapshots, preserves ordered replies and terminal frames, and
 reports evicted log ranges. Each render pass handles up to 32 ordered events and 128 log

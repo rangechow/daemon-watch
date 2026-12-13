@@ -79,6 +79,121 @@ fn absent_metrics_use_placeholders_and_stale_observations_are_visible() {
 }
 
 #[test]
+fn detail_panel_and_popup_show_the_selected_process_window() {
+    let (mut u, tx, _) = ui();
+    populated(&mut u);
+    let process = &mut u.snap["items"][0]["process"];
+    process["window"] = json!({
+        "window_secs": 600, "samples": 4, "span_ms": 30000,
+        "cpu_avg_percent": 39.6, "cpu_min_percent": 0.0, "cpu_peak_percent": 200.0,
+        "rss_avg_bytes": 134217728, "rss_min_bytes": 75497472, "rss_peak_bytes": 201326592, "rss_change_bytes": 8388608
+    });
+    process["day"] = json!({
+        "window_secs": 86400, "samples": 17280, "span_ms": 86395000,
+        "cpu_avg_percent": 14.1, "cpu_min_percent": 0.0, "cpu_peak_percent": 262.0,
+        "rss_avg_bytes": 125829120, "rss_min_bytes": 67108864, "rss_peak_bytes": 268435456, "rss_change_bytes": -8388608
+    });
+    process["points"] = json!([
+        {"offset_ms": 0, "cpu_percent": null, "rss_bytes": 125829120},
+        {"offset_ms": 5000, "cpu_percent": 200.0, "rss_bytes": 201326592},
+        {"offset_ms": 15000, "cpu_percent": 0.0, "rss_bytes": 75497472},
+        {"offset_ms": 30000, "cpu_percent": 12.5, "rss_bytes": 134217728}
+    ]);
+    for action in [KeyCode::Char('v'), KeyCode::Enter] {
+        u.on_key(key(action), &tx);
+        let rows = lines(&frame(&mut u, 80, 24));
+        println!("Detail (80x24):\n{}", rows.join("\n"));
+        for expected in [
+            "CPU 12.5%  RSS 128.0 MiB  uptime 90061s",
+            "Last 10m  ·  4 samples over 30s",
+            "CPU avg 39.6%  min 0.0%  max 200.0%",
+            "RSS avg 128.0 MiB  min 72.0 MiB  max 192.0 MiB  change +8.0 MiB",
+            "Last 24h  ·  17280 samples over 23h59m55s",
+            "CPU avg 14.1%  min 0.0%  max 262.0%",
+            "RSS avg 120.0 MiB  min 64.0 MiB  max 256.0 MiB  change -8.0 MiB",
+            "-30s",
+            "latest",
+        ] {
+            assert!(rows.iter().any(|row| row.contains(expected)), "missing {expected}: {rows:#?}");
+        }
+        assert!(rows.iter().any(|r| r.contains("CPU % · 10m") && r.contains("RSS MiB · 10m")));
+        assert!(!rows.iter().any(|r| r.contains("· 24h")));
+        // Each valid sample contributes one dot. A null CPU value leaves no trace.
+        let dots = rows.iter().flat_map(|row| row.chars()).filter(|ch| ('⠁'..='⣿').contains(ch));
+        assert_eq!(dots.map(|ch| (ch as u32 - 0x2800).count_ones()).sum::<u32>(), 7);
+        let narrow = lines(&frame(&mut u, 44, 36));
+        let cpu = narrow.iter().position(|r| r.contains("CPU % · 10m")).unwrap();
+        let rss = narrow.iter().position(|r| r.contains("RSS MiB · 10m")).unwrap();
+        assert!(cpu < rss, "{narrow:#?}");
+        u.on_key(key(KeyCode::Esc), &tx);
+    }
+
+    // A snapshot from an older manager has current metrics only.
+    u.on_key(key(KeyCode::Char('v')), &tx);
+    u.on_key(key(KeyCode::Down), &tx);
+    let text = render(&mut u);
+    assert!(text.contains("detail: a") && text.contains("RSS 128.0 MiB") && !text.contains("CPU avg"));
+    u.snap["items"][1]["process"] = Value::Null;
+    let text = render(&mut u);
+    assert!(text.contains("CPU -  RSS -  uptime -") && !text.contains("Last 10m"));
+}
+
+#[test]
+fn cached_process_readings_expire_in_the_table_and_detail_until_refresh() {
+    let (mut u, tx, _) = ui();
+    populated(&mut u);
+    u.panel = Panel::Detail;
+    u.snap["items"][0]["process"]["sample_interval_secs"] = json!(5);
+    u.snap["items"][0]["process"]["window"] = json!({"window_secs": 600, "samples": 2, "span_ms": 5000});
+    u.snap["items"][1]["process"] = Value::Null;
+    let mut snapshot = u.snap.clone();
+    u.snap["items"][0]["process"]["sampled_at_ms"] = json!(crate::util::now_ms() - 16000);
+    let expired = render(&mut u);
+    assert!(!expired.contains("Last 10m") && !expired.contains("12.5%"));
+
+    snapshot["items"][0]["process"]["sampled_at_ms"] = json!(crate::util::now_ms() - 6000);
+    u.apply(Msg::Snapshot(snapshot.clone()), &tx);
+    assert!(render(&mut u).contains("Last 10m"));
+    u.apply(Msg::Disconnected("test".into()), &tx);
+    let disconnected = render(&mut u);
+    assert!(!disconnected.contains("Last 10m") && !disconnected.contains("12.5%"));
+    u.apply(Msg::Snapshot(snapshot), &tx);
+    assert!(render(&mut u).contains("Last 10m"));
+}
+
+#[test]
+fn detail_distinguishes_a_first_sample_from_zero_cpu_and_small_rss_changes() {
+    let (mut u, tx, _) = ui();
+    u.snap["items"][0]["process"] = json!({
+        "cpu_percent": null, "rss_bytes": 1048576,
+        "window": {
+            "window_secs": 300, "samples": 1, "span_ms": 0,
+            "cpu_avg_percent": null, "cpu_peak_percent": null,
+            "rss_avg_bytes": 1048576, "rss_peak_bytes": 1048576, "rss_change_bytes": null
+        }
+    });
+    u.on_key(key(KeyCode::Char('v')), &tx);
+    let text = render(&mut u);
+    assert!(text.contains("Last 5m") && !text.contains("Last 24h") && !text.contains("CPU % ·"));
+    assert!(text.contains("1 sample over 0s") && text.contains("CPU avg -  min -  max -"));
+    assert!(text.contains("RSS avg 1.0 MiB  min -  max 1.0 MiB  change -"));
+
+    let window = &mut u.snap["items"][0]["process"]["window"];
+    window["samples"] = json!(2);
+    window["span_ms"] = json!(1010);
+    window["cpu_avg_percent"] = json!(0.0);
+    window["cpu_peak_percent"] = json!(0.0);
+    window["rss_change_bytes"] = json!(-4096);
+    let rows = lines(&frame(&mut u, 40, 24));
+    assert!(rows.iter().any(|row| row.contains("CPU avg 0.0%  min -  max 0.0%")));
+    assert!(rows.iter().any(|row| row.contains("-4.0 KiB")), "{rows:#?}");
+
+    // A manager without sample_interval_secs still samples every second.
+    u.snap["items"][0]["process"]["sampled_at_ms"] = json!(crate::util::now_ms() - 4000);
+    assert!(!render(&mut u).contains("Last 5m"));
+}
+
+#[test]
 fn table_scrolls_selected_service_into_view_and_keeps_identity_on_resize_and_reorder() {
     let (mut u, tx, _) = ui();
     let ids: Vec<_> = (0..26).map(|i| format!("service-{i:02}")).collect();
@@ -193,7 +308,7 @@ fn lower_panel_switches_without_stealing_selection_or_losing_logs() {
     u.log_paused = true;
     u.marked.insert("b".into());
     let log = render(&mut u);
-    assert!(log.contains("← Logs") && log.contains("Detail →") && log.contains("business-log-message"));
+    assert!(log.contains("← Logs  Detail →") && log.contains("business-log-message"));
     u.on_key(key(KeyCode::Right), &tx);
     let detail = render(&mut u);
     assert_eq!(u.focus, Focus::List);
@@ -272,8 +387,8 @@ fn about_popup_blocks_commands_and_preserves_the_session_context() {
 fn about_scrolls_independently_over_the_config_browser() {
     let (mut u, tx, mut rx) = ui();
     u.snap["items"][0]["config_sources"] = json!(["main"]);
-    u.on_key(key(KeyCode::Right), &tx);
-    u.on_key(key(KeyCode::Char('c')), &tx);
+    u.on_key(key(KeyCode::Char('v')), &tx);
+    u.on_key(key(KeyCode::Left), &tx);
     assert!(matches!(rx.try_recv().unwrap(), Cmd::Browse { .. }));
     u.on_key(key(KeyCode::Char('A')), &tx);
     assert_eq!(u.focus, Focus::About);

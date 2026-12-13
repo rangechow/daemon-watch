@@ -80,7 +80,13 @@ pub(super) enum Cmd {
     },
 }
 
-pub(super) async fn background(client: Client, tx: Sender, mut rx: tokio::sync::mpsc::Receiver<Cmd>, session: String) {
+pub(super) async fn background(
+    client: Client,
+    tx: Sender,
+    mut rx: tokio::sync::mpsc::Receiver<Cmd>,
+    session: String,
+    mut detail: tokio::sync::watch::Receiver<Option<String>>,
+) {
     let (c, out, sid) = (client.clone(), tx.clone(), session.clone());
     tokio::spawn(async move {
         let mut config_revision = None;
@@ -95,7 +101,24 @@ pub(super) async fn background(client: Client, tx: Sender, mut rx: tokio::sync::
         }
         let mut rev = 0;
         loop {
-            match c.get(&format!("/v1/services?after_view_revision={rev}&wait_ms=1000")).await {
+            let mut path = format!("/v1/services?after_view_revision={rev}&wait_ms=1000");
+            // Only changed() consumes notifications. A switch during the
+            // previous session/config request must also reset the long poll.
+            if let Some(service) = detail.borrow().as_deref() {
+                path.push_str("&resource_service=");
+                path.push_str(&crate::cli::urlencode(service));
+            }
+            let response = tokio::select! {
+                biased;
+                changed = detail.changed() => {
+                    if changed.is_err() { return; }
+                    // A new selection needs its own plot even without a view change.
+                    rev = 0;
+                    continue;
+                }
+                response = c.get(&path) => response,
+            };
+            match response {
                 Ok(v) => {
                     rev = v["view_revision"].as_str().and_then(|s| s.parse().ok()).unwrap_or(rev);
                     // A hot reload retains the run and frontend session. Refresh declarations

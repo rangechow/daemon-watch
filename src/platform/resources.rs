@@ -50,6 +50,20 @@ pub fn process_uptime_ms(pid: i32, identity: &OsIdentity) -> Option<u64> {
     }
 }
 
+/// PROC_PIDTASKINFO reports Mach ticks. The ratio to nanoseconds varies by CPU.
+#[cfg(target_os = "macos")]
+fn task_cpu_ns(task: &libc::proc_taskinfo) -> Result<u64, String> {
+    #[allow(deprecated)] // libc marks its Mach bindings deprecated in favor of a separate crate.
+    static TIMEBASE: std::sync::LazyLock<Option<(u32, u32)>> = std::sync::LazyLock::new(|| {
+        let mut info = libc::mach_timebase_info { numer: 0, denom: 0 };
+        let status = unsafe { libc::mach_timebase_info(&mut info) };
+        (status == 0 && info.numer != 0 && info.denom != 0).then_some((info.numer, info.denom))
+    });
+    let (numer, denom) = TIMEBASE.ok_or("Mach timebase unavailable")?;
+    let ticks = u128::from(task.pti_total_user) + u128::from(task.pti_total_system);
+    u64::try_from(ticks * u128::from(numer) / u128::from(denom)).map_err(|_| "process CPU time overflow".into())
+}
+
 #[cfg(target_os = "macos")]
 fn counters(pid: i32, identity: &OsIdentity) -> Result<(u64, u64, u64), String> {
     let mut task: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
@@ -66,11 +80,7 @@ fn counters(pid: i32, identity: &OsIdentity) -> Result<(u64, u64, u64), String> 
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis() as u64;
-    Ok((
-        task.pti_total_user.saturating_add(task.pti_total_system),
-        task.pti_resident_size,
-        now.saturating_sub(start_ms),
-    ))
+    Ok((task_cpu_ns(&task)?, task.pti_resident_size, now.saturating_sub(start_ms)))
 }
 
 #[cfg(target_os = "linux")]
@@ -110,6 +120,27 @@ fn counters(pid: i32, identity: &OsIdentity) -> Result<(u64, u64, u64), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sampled_cpu_matches_process_clock_in_nanoseconds() {
+        fn process_cpu_ns() -> u64 {
+            let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            assert_eq!(unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut time) }, 0);
+            time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64
+        }
+
+        let identity = crate::platform::self_identity().unwrap();
+        // Bracket the sample so other test threads can consume CPU concurrently.
+        let before = process_cpu_ns();
+        let sampled = sample_process(std::process::id() as i32, &identity).unwrap().cpu_time_ns;
+        let after = process_cpu_ns();
+        let tolerance = 1_000_000;
+        assert!(
+            (before.saturating_sub(tolerance)..=after + tolerance).contains(&sampled),
+            "{before}..{after} vs {sampled}"
+        );
+    }
 
     #[test]
     fn samples_real_process_and_rejects_wrong_birth() {

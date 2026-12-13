@@ -34,20 +34,46 @@ fn file(generation: u64, text: &str) -> Msg {
 }
 
 #[test]
+fn arrows_step_through_config_in_both_directions_and_c_does_nothing() {
+    let (mut u, tx, mut rx) = ui();
+    u.apply(Msg::Snapshot(snapshot("rev")), &tx);
+    assert!(render(&mut u).contains("← Logs  Config  Detail →"));
+    u.on_key(key(KeyCode::Left), &tx);
+    u.on_key(key(KeyCode::Char('c')), &tx);
+    assert!(render(&mut u).contains("log: svc:b"));
+    assert!(rx.try_recv().is_err());
+
+    u.on_key(key(KeyCode::Right), &tx);
+    let first = request(&mut rx, "main", "");
+    u.on_key(key(KeyCode::Char('c')), &tx);
+    assert!(render(&mut u).contains("config: b:main"));
+    u.on_key(key(KeyCode::Right), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
+    u.on_key(key(KeyCode::Char('c')), &tx);
+    assert!(render(&mut u).contains("detail: b"));
+    assert!(rx.try_recv().is_err());
+
+    u.on_key(key(KeyCode::Left), &tx);
+    let second = request(&mut rx, "main", "");
+    u.apply(file(first, "stale-preview"), &tx);
+    assert!(!render(&mut u).contains("stale-preview"));
+    u.apply(file(second, "current-preview"), &tx);
+    assert!(render(&mut u).contains("current-preview"));
+    u.on_key(key(KeyCode::Left), &tx);
+    assert!(render(&mut u).contains("log: svc:b"));
+    assert!(u.notices.is_empty());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
 fn config_browser_preserves_service_targets_and_background_logs() {
     let (mut u, tx, mut rx) = ui();
-    u.on_key(key(KeyCode::Char('c')), &tx);
-    assert!(render(&mut u).contains("no config sources"));
-    assert!(rx.try_recv().is_err());
-    u.notices.clear();
     u.apply(Msg::Snapshot(snapshot("rev")), &tx);
     u.marked.insert("a".into());
     u.filter = Some("while browsing".into());
     u.log_wrap = true;
-    u.on_key(key(KeyCode::Right), &tx);
-    assert!(render(&mut u).contains("c Config"));
     let context = u.context();
-    u.on_key(key(KeyCode::Char('c')), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
     let generation = request(&mut rx, "main", "");
     let listing = json!({"kind":"directory", "root":"/conf", "entries":[
         {"directory":true, "name":"app"},
@@ -91,8 +117,6 @@ fn config_browser_preserves_service_targets_and_background_logs() {
     assert!(render(&mut u).contains("▶ secret name.ini"));
     u.on_key(key(KeyCode::Esc), &tx);
     assert!(u.browser.is_none());
-    assert!(render(&mut u).contains("detail: b"));
-    u.on_key(key(KeyCode::Left), &tx);
     assert!(render(&mut u).contains("while browsing"));
     assert!(u.log_wrap);
     assert_eq!(u.targets(), ["a"]);
@@ -102,7 +126,7 @@ fn config_browser_preserves_service_targets_and_background_logs() {
 fn config_browser_discards_stale_replies_and_clears_content_on_reload_or_disconnect() {
     let (mut u, tx, mut rx) = ui();
     u.apply(Msg::Snapshot(snapshot("rev")), &tx);
-    u.on_key(key(KeyCode::Char('c')), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
     let old = request(&mut rx, "main", "");
     u.on_key(key(KeyCode::Tab), &tx);
     let current = request(&mut rx, "extra", "");
@@ -123,7 +147,7 @@ fn config_browser_discards_stale_replies_and_clears_content_on_reload_or_disconn
     let frame = render(&mut u);
     assert!(frame.contains("permission denied") && !frame.contains("new-preview"));
     u.on_key(key(KeyCode::Esc), &tx);
-    u.on_key(key(KeyCode::Char('c')), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
     let reopened = request(&mut rx, "main", "");
     u.apply(file(retry, "old-preview"), &tx);
     assert!(!render(&mut u).contains("old-preview"));
@@ -132,8 +156,11 @@ fn config_browser_discards_stale_replies_and_clears_content_on_reload_or_disconn
     assert!(render(&mut u).contains("temporary"));
     u.apply(Msg::Disconnected("lost".into()), &tx);
     assert!(!render(&mut u).contains("temporary"));
+    u.on_key(key(KeyCode::Right), &tx);
+    assert!(render(&mut u).contains("detail: b"));
+    assert!(rx.try_recv().is_err());
     u.apply(Msg::Snapshot(snapshot("rev")), &tx);
-    u.on_key(key(KeyCode::Char('c')), &tx);
+    u.on_key(key(KeyCode::Left), &tx);
     let generation = request(&mut rx, "main", "");
     u.apply(Msg::Snapshot(snapshot("next")), &tx);
     u.apply(file(generation, "late-preview"), &tx);
@@ -145,7 +172,7 @@ fn config_browser_discards_stale_replies_and_clears_content_on_reload_or_disconn
 fn preview_handles_control_characters_wrapping_and_scrolling_beyond_u16() {
     let (mut u, tx, mut rx) = ui();
     u.apply(Msg::Snapshot(snapshot("rev")), &tx);
-    u.on_key(key(KeyCode::Char('c')), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
     let generation = request(&mut rx, "main", "");
     let text = format!("header\t= \\t\r\n\x1b[2J\n{}line-end\n{}last-line", "中文".repeat(64), "\n".repeat(70000));
     u.apply(file(generation, &text), &tx);

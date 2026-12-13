@@ -84,19 +84,22 @@ impl Ui {
                 Focus::Tool => " Ctrl-A Esc: back to dw │ Ctrl-A Ctrl-A: send Ctrl-A │ keys go to the tool".into(),
                 Focus::About => " Esc close │ ↑↓/PgUp/PgDn scroll │ Home/End │ ? help".into(),
                 Focus::Detail | Focus::Operations | Focus::Help => " ↑↓/PgUp/PgDn scroll │ Home/End │ Enter/Esc close │ d detail │ o operations".into(),
-                _ if self.browser.is_some() && area.width < 70 => " ↑↓ Enter │ ⌫ up │ Tab source │ R refresh │ Esc back".into(),
-                _ if self.browser.is_some() && area.width < 108 => " ↑↓ move │ Enter open │ Backspace up │ Tab source │ R refresh │ Esc back".into(),
-                _ if self.browser.is_some() => " ↑↓/PgUp/PgDn move │ Enter open │ Backspace up │ Tab source │ R refresh │ +/- zoom │ Esc back │ ? help".into(),
-                _ if area.width < 48 => " ↑↓ │ A About │ ? help │ q quit".into(),
-                _ if area.width < 66 => " ↑↓ select │ v view │ A About │ ? help │ q quit".into(),
-                _ if self.panel == Panel::Detail && area.width < 102 => " ↑↓ select │ ← logs │ PgUp/PgDn scroll │ A About │ ? help │ q quit".into(),
-                _ if self.panel == Panel::Detail => {
-                    " ↑↓ select │ ← logs │ PgUp/PgDn scroll │ Home/End │ Enter popup │ +/- zoom │ A About │ ? help │ q quit".into()
+                _ if self.browser.is_some() && area.width < 63 => " ←→ panel │ ↑↓ Enter │ Esc back".into(),
+                _ if self.browser.is_some() && area.width < 83 => " ←→ panel │ ↑↓ Enter │ ⌫ up │ Tab source │ R refresh │ Esc back".into(),
+                _ if self.browser.is_some() && area.width < 113 => " ←→ panel │ ↑↓ move │ Enter open │ Backspace up │ Tab source │ R refresh │ Esc back".into(),
+                _ if self.browser.is_some() => {
+                    " ←→ panel │ ↑↓/PgUp/PgDn move │ Enter open │ Backspace up │ Tab source │ R refresh │ +/- zoom │ Esc back │ ? help".into()
                 }
-                _ if area.width < 80 => " ↑↓ select │ → detail │ Tab source │ A About │ ? help │ q quit".into(),
-                _ if area.width < 130 => " ↑↓ move │ → detail │ Tab source │ o ops │ r restart │ A About │ ? help │ q quit".into(),
+                _ if area.width < 49 => " ↑↓ │ ←→ │ A About │ ? help │ q quit".into(),
+                _ if area.width < 68 => " ↑↓ select │ ←→ panel │ A About │ ? help │ q quit".into(),
+                _ if self.panel == Panel::Detail && area.width < 104 => " ↑↓ select │ ←→ panel │ PgUp/PgDn scroll │ A About │ ? help │ q quit".into(),
+                _ if self.panel == Panel::Detail => {
+                    " ↑↓ select │ ←→ panel │ PgUp/PgDn scroll │ Home/End │ Enter popup │ +/- zoom │ A About │ ? help │ q quit".into()
+                }
+                _ if area.width < 80 => " ↑↓ select │ ←→ panel │ Tab source │ w wrap │ A About │ ? help │ q".into(),
+                _ if area.width < 132 => " ↑↓ move │ ←→ panel │ Tab source │ w wrap │ f follow │ A About │ ? help │ q quit".into(),
                 _ => {
-                    " ↑↓ select │ v view │ d detail │ o ops │ s/x/r/L control │ Tab source │ f follow │ / filter │ +/- zoom │ A About │ ? help │ q quit".into()
+                    " ↑↓ move │ ←→ panel │ d detail │ o ops │ s/x/r/L │ Tab source │ w wrap │ f follow │ / filter │ +/- zoom │ A About │ ? help │ q quit".into()
                 }
             },
         };

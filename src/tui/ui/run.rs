@@ -1,7 +1,7 @@
 //! Frontend lifecycle: reconnect manager-owned context; exiting a client preserves it.
-use super::Ui;
+use super::{Focus, Panel, Ui};
 use crate::client::Client;
-use crate::tui::background::{Cmd, background};
+use crate::tui::background::{Cmd, Msg, background};
 use crate::tui::inbox;
 use ratatui::crossterm::event::{self, Event};
 use serde_json::json;
@@ -40,7 +40,8 @@ pub fn run_with_session(project: Option<String>, read_only: bool, session_id: Op
     let sid = session["session_id"].as_str().unwrap_or_default().to_string();
     let (msg_tx, mut msg_rx) = inbox::channel();
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel::<Cmd>(256);
-    rt.spawn(background(client.clone(), msg_tx, cmd_rx, sid.clone()));
+    let (detail_tx, detail_rx) = tokio::sync::watch::channel(None);
+    rt.spawn(background(client.clone(), msg_tx, cmd_rx, sid.clone(), detail_rx));
     let mut ui = Ui::new(project, read_only || session["read_only"] == true, session);
     ui.restore_context();
     let _ = cmd_tx.try_send(Cmd::Activity(ui.context()));
@@ -48,20 +49,28 @@ pub fn run_with_session(project: Option<String>, read_only: bool, session_id: Op
     ui.size = event_size();
     let mut last_source = String::new();
     let mut dirty = false;
+    let mut redraw = true;
+    let mut last_draw = Instant::now();
     let mut last_activity = Instant::now() - Duration::from_secs(1);
     let code = loop {
         for m in msg_rx.batch() {
+            redraw |= !matches!(m, Msg::Log { .. }) || (ui.panel == Panel::Logs && ui.browser.is_none() && ui.focus != Focus::Tool);
             ui.apply(m, &cmd_tx);
         }
         if ui.session_ended.is_some() {
             break 0;
         }
         ui.flush_terminal_updates(&cmd_tx);
+        let show_detail = ui.focus == Focus::Detail || (ui.panel == Panel::Detail && ui.browser.is_none() && ui.focus != Focus::Tool);
+        let detail = ui.selected.as_ref().filter(|_| show_detail);
+        if detail_tx.borrow().as_ref() != detail {
+            detail_tx.send_replace(detail.cloned());
+        }
         let src = ui.current_source();
         if src != last_source && !src.is_empty() {
             ui.log_generation += 1;
-            ui.log_lines.clear();
-            ui.log_scroll = 0;
+            ui.clear_logs();
+            ui.log_paused = false;
             if cmd_tx
                 .try_send(Cmd::Follow {
                     generation: ui.log_generation,
@@ -72,7 +81,13 @@ pub fn run_with_session(project: Option<String>, read_only: bool, session_id: Op
                 last_source = src;
             }
         }
-        let _ = terminal.draw(|f| ui.draw(f));
+        // Keep polling input and draining replies at interactive speed. Idle
+        // frames only need a one-second tick for expiry and session countdowns.
+        if redraw || last_draw.elapsed() >= Duration::from_secs(1) {
+            let _ = terminal.draw(|f| ui.draw(f));
+            last_draw = Instant::now();
+            redraw = false;
+        }
         // This thread is the only sender. Leave keyboard events in the input
         // stream until we can forward the next key without losing its sequence.
         // Continue draining replies and redrawing while a terminal is stalled.
@@ -84,11 +99,13 @@ pub fn run_with_session(project: Option<String>, read_only: bool, session_id: Op
             match event::read() {
                 Ok(Event::Key(k)) if k.kind == event::KeyEventKind::Press => {
                     dirty = true;
+                    redraw = true;
                     if let Some(code) = ui.on_key(k, &cmd_tx) {
                         break code;
                     }
                 }
                 Ok(Event::Resize(c, r)) => {
+                    redraw = true;
                     ui.size = (c, r);
                     ui.request_terminal_resize(&cmd_tx);
                 }

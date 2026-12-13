@@ -75,6 +75,7 @@ pub(super) async fn health(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInf
 pub(super) struct ViewQ {
     after_view_revision: Option<u64>,
     wait_ms: Option<u64>,
+    resource_service: Option<String>,
 }
 
 pub(super) async fn services(
@@ -97,7 +98,21 @@ pub(super) async fn services(
     let c = m.service_snapshot();
     let views = c.views();
     let ops: Vec<Value> = c.operations.iter().map(op_view).collect();
-    let mut j = envelope(m, None, "success", views.into_iter().map(|v| serde_json::to_value(v).unwrap()).collect());
+    // CLI status and ordinary list refreshes only need the two summaries.
+    // Project plot samples from the same verified snapshot as the selected row.
+    let items = views
+        .into_iter()
+        .map(|v| {
+            let mut item = serde_json::to_value(&v).unwrap();
+            if q.resource_service.as_deref() == Some(&v.service_id)
+                && let Some(process) = v.process
+            {
+                item["process"]["points"] = json!(process.points.as_ref());
+            }
+            item
+        })
+        .collect();
+    let mut j = envelope(m, None, "success", items);
     j.0["view_revision"] = json!(c.view_rev.to_string());
     j.0["state_revision"] = json!(c.state_revision.to_string());
     j.0["config_revision"] = json!(c.revision);

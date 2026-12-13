@@ -1,6 +1,6 @@
 # deamon-watch 技术设计方案
 
-实现说明（dw 1.0.3）：DeploymentLease 使用固定 `/tmp` 系统域锁（Linux 按 PID namespace 区分容器），不随 `--root`、`DW_ROOT` 或用户改变；RootLease 为选定目录内的 `manager.lock`，ProjectLease 为项目的 `project.lock`。客户端先通过固定只读发现套接字核验内核对端 PID／UID，取得实际部署目录；域锁文件内容不作为可信路由。前台 exec 交接继承三把锁，普通业务与工具均不继承。必要声明清理失败写入 `pending_cleanups` 和安全阻塞，只有显式 `recovery retry-cleanup` 成功才解除；执行器消失不能替代清理成功。逐项验收见 [PRD-ACCEPTANCE.md](PRD-ACCEPTANCE.md)。
+实现说明（dw 1.3.1）：DeploymentLease 使用固定 `/tmp` 系统域锁（Linux 按 PID namespace 区分容器），不随 `--root`、`DW_ROOT` 或用户改变；RootLease 为选定目录内的 `manager.lock`，ProjectLease 为项目的 `project.lock`。客户端先通过固定只读发现套接字核验内核对端 PID／UID，取得实际部署目录；域锁文件内容不作为可信路由。前台 exec 交接继承三把锁，普通业务与工具均不继承。必要声明清理失败写入 `pending_cleanups` 和安全阻塞，只有显式 `recovery retry-cleanup` 成功才解除；执行器消失不能替代清理成功。逐项验收见 [PRD-ACCEPTANCE.md](PRD-ACCEPTANCE.md)。
 
 文档版本：0.8<br>
 状态：Rust 实现语言已确认；技术设计草案，供评审<br>
@@ -741,9 +741,13 @@ PID 文件内置适配器接受两种内容形态：仅基础定位信息，或�
 
 ### 9.1.2 主进程资源观测
 
-dw 每秒独立采集已纳入且存活主进程的 CPU、RSS、运行时长、进程名和有效 UID。Linux 读取 /proc 计数，macOS 使用 PROC_PIDTASKINFO；采样在阻塞工作线程执行，API/CLI/TUI 读取内存投影，不启动业务脚本，不写入控制快照，不聚合子进程。
+dw 约每 5 秒独立采集已纳入且存活主进程的 CPU、RSS、运行时长、进程名和有效 UID。Linux 读取 /proc 计数，macOS 使用 PROC_PIDTASKINFO；采样在阻塞工作线程执行，API/CLI/TUI 读取内存投影，不启动业务脚本，不写入控制快照，不聚合子进程。
 
-资源样本前后核对 OS 出生身份。CPU 使用同一实例两次采样的 CPU 时间差除以单调时间差，一个核满载为 100%；首次采样或实例变化时为 null。服务视图新增 process={instance_id,pid,name,uid,cpu_percent,rss_bytes,uptime_ms,sampled_at_ms}；采样失败、实例变化、不再存活或超过 3 秒时 process=null。CLI status 和 TUI 详情显示 CPU、RSS MiB、运行时长；资源指标不参与恢复决策。完整字段与异常规则见脚本协议 §9。
+资源样本前后核对 OS 出生身份和 UID。macOS 按 Mach 时间基准将 CPU 计数换算为纳秒。同一实例两次采样的 CPU 时间差除以单调时间差得到使用率，一个核满载为 100%。首次采样或实例变化时 CPU 为 null。采样失败、实例变化、不再存活或超过 15 秒时 `process=null`。
+
+采样器按服务注册身份、实例代次、实例 ID、PID、UID 和 OS 出生身份隔离历史，保留近 10 分钟最多 121 个采样点与近 24 小时最多 1441 份分钟汇总。每个 CPU 区间随起点所在分钟一起过期。窗口合并按有效 CPU 时间增量及对应的实际经过时间计算 CPU 均值，按原始样本总和及个数计算 RSS 均值。全天汇总的最早一分钟若跨过截止线则整段淘汰。
+
+阻塞工作线程在核心锁外计算两份摘要，发布时重新核对当前实例。服务视图提供 `process.window` 和 `process.day`。TUI 仅为详情中的服务请求 `process.points`，按相对时间绘制最近 10 分钟的 CPU 和 RSS 散点图。资源指标不参与恢复决策。完整字段与异常规则见脚本协议 §9。
 
 ### 9.1.3 服务状态通知
 
@@ -989,6 +993,8 @@ PTY 输入和终端自动回复使用有界发送队列，不在终端解析锁�
 选中项与批量选择绑定 service_id，不绑定排序后的行号；刷新、排序和过滤后保留原目标或明确取消选择，不能暗中选到相邻服务。打开操作菜单再次展示实际目标与影响。空项目、首次绘制前已结束的任务和断线均有明确状态，错误不能只靠颜色表示。
 
 日志暂停只暂停滚动，按输出游标保留阅读位置；超出保留范围给出缺口提示。提供换行、放大、返回、原始文本与本地清屏；清屏只改变本客户端显示游标，不删除服务端历史或业务文件。读取特殊文本先转义 UI 标签，不能吞掉 JSON、方括号或中文。
+
+Logs 面板和 `dw logs`、`dw events` 文本输出按客户端本地时区显示管理器接收时间。转换只发生在显示时，保留 JSON 和落盘记录的 Unix 毫秒时间戳以及业务正文。Logs 默认单行显示，超宽时在末列标出 `…`。折行时按终端列宽划分屏幕行，跟随模式从最新记录的末行向前填满面板。翻页按可见行数移动，暂停时记录底部所在的日志及行内位置。
 
 工具焦点内 Ctrl-C/Ctrl-D、Tab、方向键按工具语义处理，不触发服务控制。拟定 `Ctrl-A` 后接 `Esc` 返回 dw，连续两次 `Ctrl-A` 输入该字符；实际帮助随焦点显示。dw 的“取消等待”和“取消任务”是分开的动作。返回与退出恢复用户终端输入/显示状态；SIGKILL 等无法处理的客户端终止不承诺执行恢复代码。
 

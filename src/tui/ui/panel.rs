@@ -1,13 +1,23 @@
 //! Log streaming continues while viewing service details or configuration files.
-use super::{Panel, Ui};
+use super::{Cmd, Panel, Ui};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use tokio::sync::mpsc::Sender;
 
 impl Ui {
-    fn panel_block(&self, title: String, width: u16) -> Block<'static> {
+    pub(super) fn step_toward(&mut self, side: Panel, cmd: &Sender<Cmd>) {
+        // Config sits between the two saved panels. Keep the entry side for Esc and session restore.
+        if self.browser.is_none() && self.panel != side && self.try_open_browser(cmd) {
+            return;
+        }
+        self.browser = None;
+        self.panel = side;
+    }
+
+    pub(super) fn panel_block(&self, title: String, width: u16) -> Block<'static> {
         let tab = |active: bool, text: &'static str| {
             if active {
                 Span::styled(text, Style::default().fg(Color::Black).bg(Color::LightCyan).add_modifier(Modifier::BOLD))
@@ -16,13 +26,11 @@ impl Ui {
             }
         };
         let browsing = self.browser.is_some();
-        let mut tabs = vec![
-            tab(!browsing && self.panel == Panel::Logs, " ← Logs "),
-            tab(!browsing && self.panel == Panel::Detail, " Detail → "),
-        ];
-        if browsing || self.selected_svc().is_some_and(|s| s["config_sources"][0].is_string()) {
-            tabs.push(tab(browsing, " c Config "));
+        let mut tabs = vec![tab(!browsing && self.panel == Panel::Logs, " ← Logs ")];
+        if browsing || self.config_sources().next().is_some() {
+            tabs.push(tab(browsing, " Config "));
         }
+        tabs.push(tab(!browsing && self.panel == Panel::Detail, " Detail → "));
         let tabs = Line::from(tabs).right_aligned();
         let title = Line::from(title);
         let fits = title.width() + tabs.width() + 4 <= usize::from(width);
@@ -48,47 +56,12 @@ impl Ui {
                 if inner.is_empty() {
                     return;
                 }
-                let paragraph = Paragraph::new(self.detail_lines()).wrap(Wrap { trim: false });
+                let paragraph = Paragraph::new(self.detail_lines(inner.width)).wrap(Wrap { trim: false });
                 let max = paragraph.line_count(inner.width).saturating_sub(inner.height as usize);
                 self.detail_page = inner.height.saturating_sub(1).max(1);
                 self.detail_scroll = self.detail_scroll.min(max.min(u16::MAX as usize) as u16);
                 f.render_widget(paragraph.scroll((self.detail_scroll, 0)), inner);
             }
         }
-    }
-
-    fn draw_logs(&self, f: &mut Frame, area: Rect) {
-        let h = area.height.saturating_sub(2) as usize;
-        // the filter applies to what is displayed; the retained history is untouched
-        let matched: Vec<&Line<'static>> = match &self.filter {
-            Some(f) if !f.is_empty() => {
-                let needle = f.to_lowercase();
-                self.log_lines
-                    .iter()
-                    .filter(|l| {
-                        let text: String = l.spans.iter().map(|s| s.content.as_ref()).collect::<String>().to_lowercase();
-                        text.contains(&needle)
-                    })
-                    .collect()
-            }
-            _ => self.log_lines.iter().collect(),
-        };
-        let n = matched.len();
-        let end = n.saturating_sub(self.log_scroll.min(n));
-        let start = end.saturating_sub(h);
-        let lines: Vec<Line> = matched[start..end].iter().map(|l| (*l).clone()).collect();
-        let title = format!(
-            " log: {} {}{}{}{} ",
-            self.current_source(),
-            if self.log_paused { "[paused]" } else { "[follow]" },
-            if self.log_wrap { " [wrap]" } else { "" },
-            self.filter.as_ref().map(|f| format!(" [filter: {f} — {n} line(s)]")).unwrap_or_default(),
-            if self.zoom > 0 { format!(" [zoom {}]", self.zoom) } else { String::new() }
-        );
-        let mut p = Paragraph::new(lines).block(self.panel_block(title, area.width));
-        if self.log_wrap {
-            p = p.wrap(Wrap { trim: false });
-        }
-        f.render_widget(p, area);
     }
 }

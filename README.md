@@ -63,6 +63,8 @@ dw tui --read-only
 
 The API writes to stdout. The database writes to `run/db.log`, declared as the `main` log source. If the log is still empty, add `--follow` and press Ctrl-C when finished. In the TUI, press `q` to disconnect.
 
+The first column in `dw logs`, `dw events` and the TUI shows when the manager received each record, in the viewer's local time zone. Timestamps inside service messages stay as written. JSON keeps `ts_ms` in Unix milliseconds.
+
 **Finish the demo** after trying any [CLI examples](#control-and-visibility-in-one-place) below. Run the shutdown command only for the demo you started.
 
 ```sh
@@ -99,13 +101,15 @@ Run `dw tui` for control or `dw tui --read-only` to inspect a project. The upper
 | Key | In the service list |
 | --- | --- |
 | `↑` / `↓` or `j` / `k` | Select a service. Press Space to mark or unmark batch targets. |
-| `←` / `→` or `v` | Switch between logs and service details. |
+| `←` / `→` | Move between Logs, Config, and Detail. The read-only Config panel appears for services with [declared configuration files](docs/USAGE.md#在-tui-查看服务配置文件). |
+| `v` | Switch directly between Logs and Detail. |
+| `Enter` or `d` | Open the service details popup. Both Detail views show [10-minute CPU and memory scatter plots and 24-hour statistics](docs/USAGE.md#主进程资源统计). |
 | `Tab` / `/` / `f` | In Logs, cycle sources, filter lines, or pause and resume following. |
+| `w` / `PgUp` / `PgDn` | Toggle wrapping for long lines marked `…`. Page through the displayed rows, even within a single message. `PgUp` pauses following. Press `f` to return to the latest output. |
 | `m` | Open the operations menu and see why controls are unavailable. |
 | `a` | Browse the project's maintenance actions and enter parameters. |
 | `o` | Inspect active operations and the last result. |
 | `t` / `T` | Start a declared tool or attach to a running one. Press Ctrl-A, then Esc to detach. |
-| `c` | Browse a service's [declared configuration files](docs/USAGE.md#在-tui-查看服务配置文件) read-only. |
 | `A` | Open **About dw** for the client version, platform, and GitHub download link. |
 | `?` / `q` | Show help or disconnect. Press `Esc` to close a popup. |
 

@@ -35,15 +35,18 @@ impl Ui {
     }
 
     pub(super) fn draw_popup(&mut self, f: &mut Frame, area: Rect) {
+        let about = self.focus == Focus::About;
+        let width = area.width.saturating_sub(2).min(if about { 64 } else { 112 });
         let (title, lines) = match self.focus {
             Focus::About => (" About dw ".into(), about_lines()),
-            Focus::Detail => (format!(" detail: {} ", self.selected.as_deref().unwrap_or("none")), self.detail_lines()),
+            Focus::Detail => (
+                format!(" detail: {} ", self.selected.as_deref().unwrap_or("none")),
+                self.detail_lines(width.saturating_sub(2)),
+            ),
             Focus::Operations => (" operations / last result ".into(), self.operation_lines()),
             Focus::Help => (" help ".into(), HELP.lines().map(|line| Line::from(line.to_string())).collect()),
             _ => return,
         };
-        let about = self.focus == Focus::About;
-        let width = area.width.saturating_sub(2).min(if about { 64 } else { 112 });
         let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
         let paragraph = if about { paragraph.centered() } else { paragraph };
         let line_count = paragraph.line_count(width.saturating_sub(2));
@@ -106,4 +109,4 @@ impl Ui {
     }
 }
 
-const HELP: &str = "Service list keys\n  ↑/↓ j/k  select (selection follows the service id)\n  g / S    filter services (@group, sidecar, state) / sort within each group\n  Order    running services, running sidecars (◆), then other states\n  ← / →    show Logs / Detail below the list; v toggles the view\n  Detail   PgUp/PgDn scroll; Home/End jump; Esc returns to logs\n  A        About dw popup (client version, platform and GitHub download link)\n  c        browse declared config files (read-only)\n  Config   ↑↓/j/k select or scroll, Enter opens, Backspace goes up, Tab switches sources\n           PgUp/PgDn or Home/End scroll, R refreshes, Esc returns to the previous view\n  space    mark/unmark for batch actions\n  s/x/r/L  start / stop / restart / reload (confirmation shows exact targets)\n  p/P      pause / resume automatic recovery\n  B        reset recovery budget\n  X        cancel the selected service's current operation\n  Tab      cycle log sources; from Detail return to logs\n  f        pause/resume following  │  PgUp/PgDn scroll\n  w        wrap long lines │ C clear local view (server history kept)\n  Enter/d  service detail popup (checks, recovery, dependencies, blockers)\n  o        operations and last result popup\n  /        filter log lines (Esc or empty clears) │ + / - grow/shrink lower pane (maximum = full screen)\n  m        operation menu (unavailable reasons shown)\n  a        choose maintenance command and enter its parameters\n  t / T    choose declared tool / choose tool task to attach\n  E        end a tool task  │ Q end this frontend session\n  q        quit this client (manager and tasks keep running)\n\nPopups: arrows/PgUp/PgDn scroll; Home/End; Esc closes.\nTool view: Ctrl-A Esc returns; all other keys go to the tool.";
+const HELP: &str = "Service list keys\n  ↑/↓ j/k  select (selection follows the service id)\n  g / S    filter services (@group, sidecar, state) / sort within each group\n  Order    running services, running sidecars (◆), then other states\n  ← / →    move between Logs / Config / Detail\n  v        switch directly between Logs and Detail\n  Detail   PgUp/PgDn scroll; Home/End jump; Esc returns to logs\n  A        About dw popup (client version, platform and GitHub download link)\n  Config   read-only, shown for services with declared config sources\n           ↑↓/j/k select or scroll, Enter opens, Backspace goes up, Tab switches sources\n           PgUp/PgDn or Home/End scroll, R refreshes, Esc returns to the previous view\n  space    mark/unmark for batch actions\n  s/x/r/L  start / stop / restart / reload (confirmation shows exact targets)\n  p/P      pause / resume automatic recovery\n  B        reset recovery budget\n  X        cancel the selected service's current operation\n  Tab      cycle log sources; from Detail return to logs\n  f        pause/resume following  │  PgUp/PgDn page through screen rows\n  w        wrap long lines marked … │ C clear local view (server history kept)\n  Enter/d  service detail popup (checks, recovery, dependencies, blockers)\n  o        operations and last result popup\n  /        filter log lines (Esc or empty clears) │ + / - grow/shrink lower pane (maximum = full screen)\n  m        operation menu (unavailable reasons shown)\n  a        choose maintenance command and enter its parameters\n  t / T    choose declared tool / choose tool task to attach\n  E        end a tool task  │ Q end this frontend session\n  q        quit this client (manager and tasks keep running)\n\nPopups: arrows/PgUp/PgDn scroll; Home/End; Esc closes.\nTool view: Ctrl-A Esc returns; all other keys go to the tool.";

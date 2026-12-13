@@ -1,4 +1,5 @@
 //! Render a bounded text preview with line numbers and display-width-aware wrapping.
+use super::wrapping::wrap_ranges;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -55,28 +56,18 @@ impl Preview {
         }
         self.width = width;
         self.rows.clear();
-        let mut end = 0;
+        let mut base = 0;
         for (index, line) in self.text.lines().enumerate() {
             let mut number = Some(index + 1);
-            let mut start = end;
             let span = Span::raw(line);
             if span.width() <= width {
-                end += line.len();
+                self.rows.push((number, base..base + line.len()));
             } else {
-                let mut columns = 0;
-                for g in span.styled_graphemes(Style::default()) {
-                    let size = Span::raw(g.symbol).width();
-                    if columns > 0 && columns + size > width {
-                        self.rows.push((number.take(), start..end));
-                        start = end;
-                        columns = 0;
-                    }
-                    columns += size;
-                    end += g.symbol.len();
-                }
+                wrap_ranges(span.styled_graphemes(Style::default()), width, |range| {
+                    self.rows.push((number.take(), base + range.start..base + range.end));
+                });
             }
-            self.rows.push((number, start..end));
-            end += 1; // newline
+            base += line.len() + 1; // newline
         }
     }
 

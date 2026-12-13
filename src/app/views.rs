@@ -179,10 +179,7 @@ impl ServiceSnapshot {
                 observed_liveness: rt.obs.liveness,
                 observation: rt.obs.clone(),
                 observation_fresh: fresh,
-                process: rt.metrics.clone().filter(|p| {
-                    rt.obs.liveness == Live::Alive && now - p.sampled_at_ms <= 3000
-                        && rec.and_then(|r| r.instance.as_ref()).is_some_and(|i| i.instance_id == p.instance_id)
-                }),
+                process: rt.metrics.filter(|p| rec.is_some_and(|r| p.current(r, &rt.obs, now))),
                 hang: rt.hang.clone(),
                 instance: rec.and_then(|r| r.instance.as_ref()).map(|i| serde_json::json!({"instance_id": i.instance_id, "generation": i.generation, "pid": i.pid, "uid": i.uid, "members": i.members.len(), "started_ms": i.started_ms, "run": i.manager_run_id})),
                 operation: op,

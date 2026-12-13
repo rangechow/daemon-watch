@@ -23,7 +23,7 @@ pub mod svc;
 mod views;
 
 pub use manager::{M, Manager, ManagerIdent, ServeOutcome, capacity_error_locked};
-pub use resources::ProcessMetrics;
+pub use resources::{ProcessMetrics, ProcessPoint, ProcessWindow};
 pub use state::{
     BUILD_VERSION, Core, ExitInfo, FgRuntime, HangState, HangStatus, Live, Observation, PROTOCOL_VERSION, RESTRICT_LOAD, RESTRICT_STORAGE, SvcRt,
     register_service,

@@ -1,6 +1,6 @@
 //! Temporary, read-only lower pane. Only the underlying log/detail view is saved in a session.
 use super::preview::{Preview, visible};
-use super::{Cmd, Panel, Ui};
+use super::{Cmd, Ui};
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
@@ -38,27 +38,22 @@ pub(super) struct Browser {
 }
 
 impl Ui {
-    pub(super) fn open_browser(&mut self, cmd: &Sender<Cmd>) {
-        if self.stale.is_some() {
-            self.notice("manager disconnected; cannot open configs".into());
-            return;
-        }
-        let Some(s) = self.selected_svc() else {
-            self.notice("select a service first".into());
-            return;
-        };
-        let sources: Vec<_> = s["config_sources"]
-            .as_array()
+    pub(super) fn config_sources(&self) -> impl Iterator<Item = &str> {
+        self.selected_svc()
+            .filter(|_| self.stale.is_none())
+            .and_then(|s| s["config_sources"].as_array())
             .into_iter()
             .flatten()
-            .filter_map(|id| id.as_str().map(str::to_owned))
-            .collect();
+            .filter_map(Value::as_str)
+    }
+
+    pub(super) fn try_open_browser(&mut self, cmd: &Sender<Cmd>) -> bool {
+        let sources: Vec<_> = self.config_sources().map(str::to_owned).collect();
         if sources.is_empty() {
-            self.notice("no config sources for this service; declare configs in dw.yaml".into());
-            return;
+            return false;
         }
         self.browser = Some(Browser {
-            service: s["service_id"].as_str().unwrap_or_default().into(),
+            service: self.selected.clone().unwrap_or_default(),
             sources,
             index: 0,
             root: String::new(),
@@ -70,6 +65,7 @@ impl Ui {
             reselect: None,
         });
         self.request_config(cmd);
+        true
     }
 
     fn request_config(&mut self, cmd: &Sender<Cmd>) {
@@ -95,14 +91,7 @@ impl Ui {
         let Some(b) = &mut self.browser else { return };
         let step = b.page_size.saturating_sub(1).max(1);
         match key {
-            KeyCode::Esc | KeyCode::Char('c') | KeyCode::Left | KeyCode::Right => {
-                self.browser = None;
-                match key {
-                    KeyCode::Left => self.panel = Panel::Logs,
-                    KeyCode::Right => self.panel = Panel::Detail,
-                    _ => {}
-                }
-            }
+            KeyCode::Esc => self.browser = None,
             KeyCode::Up | KeyCode::Char('k') => b.cursor = b.cursor.saturating_sub(1),
             KeyCode::Down | KeyCode::Char('j') => b.cursor = b.cursor.saturating_add(1),
             KeyCode::PageUp => b.cursor = b.cursor.saturating_sub(step),

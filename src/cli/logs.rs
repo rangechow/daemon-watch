@@ -70,10 +70,9 @@ pub(super) async fn cmd_logs(l: LogsArgs, events: bool) -> i32 {
                 match f["type"].as_str() {
                     Some("record") => {
                         let r = &f["record"];
-                        let ts = crate::util::ms_to_rfc3339(r["ts_ms"].as_i64().unwrap_or(0));
                         println!(
                             "{} {:<6} {}",
-                            &ts[11..23.min(ts.len())],
+                            crate::util::local_log_time(r["ts_ms"].as_i64(), true),
                             r["stream"].as_str().unwrap_or(""),
                             escape_ctrl(r["text"].as_str().unwrap_or(""))
                         );

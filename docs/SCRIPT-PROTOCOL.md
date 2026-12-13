@@ -196,7 +196,7 @@ dw 不对卡死结果做告警去重，也不在检查路径上额外通知。�
 
 ## 9. dw 内置资源观测
 
-dw 每秒独立采样已纳入、最近观测存活的主进程；不调用业务脚本、不在 API handler 中同步采样，不聚合 worker/子进程，不写入控制快照。数据通过服务视图的 `process` 字段提供：
+管理器启动约 1 秒后执行首轮采样，后续每轮结束后等待 5 秒。只采集已纳管、最近观测存活的主进程，不调用业务脚本、不在 API handler 中同步采样，不聚合 worker/子进程，不写入控制快照。服务视图的 `process` 字段包含以下数据。
 
 | 字段 | 含义 |
 |---|---|
@@ -206,10 +206,27 @@ dw 每秒独立采样已纳入、最近观测存活的主进程；不调用业�
 | rss_bytes | 当前实际驻留内存字节数 |
 | uptime_ms | OS 出生时刻至采样时刻的运行时长 |
 | sampled_at_ms | 本次观测的时间戳 |
+| sample_interval_secs | 正常资源采样间隔，当前为 5 秒 |
+| window | 同一实例最近 10 分钟的采样摘要 |
+| day | 同一实例最近 24 小时的采样摘要，按分钟淘汰 |
+| points | 仅当 `GET /v1/services?resource_service=<服务ID>` 指定该服务且样本有效时返回最近 10 分钟绘图点 |
 
-Linux 读取 `/proc/<pid>/stat`，按 CLK_TCK 和页大小换算；macOS 读取 PROC_PIDTASKINFO。每次采样前后核对出生身份和 UID。首次采样、计数回退或实例替换时 CPU 为 null，不能伪造 0%。采样失败、服务不再存活、实例不匹配或样本超过 3 秒时 process=null；CLI/TUI 显示 `-`。CPU/内存不参与卡死或恢复决策。
+Linux 读取 `/proc/<pid>/stat`，按 CLK_TCK 和页大小换算。macOS 读取 PROC_PIDTASKINFO，按系统 Mach 时间基准把 CPU 时间换算为纳秒。每次采样前后核对出生身份和 UID。首次采样、计数回退、实例替换、读取失败后的首次成功采样或间隔超过 15 秒时 CPU 为 null。采样失败、服务不再存活、实例不匹配或样本超过 15 秒时 `process=null`，界面显示 `-`。CPU 和内存不参与卡死或恢复决策。
 
-`dw status` 文本增加 CPU%、RSS MiB、UPTIME s 列，JSON 返回 process 对象；TUI 详情展示同一份指标。
+`dw status` 文本显示当前 CPU%、RSS MiB、UPTIME s。`dw status --format json` 及服务 API 返回两份摘要，TUI 的 Detail 面板和弹窗使用同一份数据。
+
+| `process.window` 及 `process.day` 字段 | 含义 |
+|---|---|
+| `window_secs` | 滚动窗口上限，分别为 600 秒、86400 秒 |
+| `samples`、`span_ms` | 窗口内样本数及首尾之间的单调经过时间，单样本跨度为 0 |
+| `cpu_avg_percent` | 有效区间的 CPU 时间增量总和除以有效区间总时长，再乘 100 |
+| `cpu_min_percent`、`cpu_peak_percent` | 两端均在窗口内的有效采样区间中最低和最高的 CPU 使用率 |
+| `rss_min_bytes`、`rss_avg_bytes`、`rss_peak_bytes` | RSS 样本的最小值、算术平均值（取整到字节）和最大值 |
+| `rss_change_bytes` | 末次 RSS 减首次 RSS，有符号字节数 |
+
+没有有效 CPU 区间时，三项 CPU 统计为 `null`。只有一个样本时 `rss_change_bytes` 也为 `null`。短暂的 OS 读取失败会打断差分，保留同一存活实例窗口内的有效样本。采样轮次发现实例更换、解除纳管或不再存活时丢弃旧历史。重启管理器会清空内存，关闭 TUI 不影响采样。
+
+`points` 最多含 121 个按时间递增的点。每个点包含相对首样本的 `offset_ms`、`cpu_percent` 和 `rss_bytes`。首点的 CPU 区间起点在窗口之外，因此其 `cpu_percent` 始终为 `null`。全天最多保留 1441 份分钟汇总。每份从首个有效样本起覆盖不足 60 秒，过期时整体删除，最多额外舍去截止线后不足一分钟的样本。跨分钟的 CPU 区间随起始样本一起过期。
 
 ## 10. 兼容与验证
 

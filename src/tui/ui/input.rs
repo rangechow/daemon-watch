@@ -14,26 +14,20 @@ impl Ui {
             Focus::Filter => {
                 match k.code {
                     KeyCode::Esc => {
-                        self.filter = None;
                         self.filter_input.clear();
                         self.zoom = 0;
                     }
-                    KeyCode::Enter => {
-                        let v = self.filter_input.trim().to_string();
-                        self.filter = if v.is_empty() { None } else { Some(v) };
-                    }
                     KeyCode::Backspace => {
                         self.filter_input.pop();
-                        // live preview while typing
-                        let v = self.filter_input.trim().to_string();
-                        self.filter = if v.is_empty() { None } else { Some(v) };
                     }
-                    KeyCode::Char(c) if !c.is_control() => {
-                        self.filter_input.push(c);
-                        let v = self.filter_input.trim().to_string();
-                        self.filter = if v.is_empty() { None } else { Some(v) };
-                    }
+                    KeyCode::Char(c) if !c.is_control() => self.filter_input.push(c),
                     _ => {}
+                }
+                // A new filter changes which records can anchor the current page.
+                let pattern = self.filter_input.trim();
+                if self.filter.as_deref().unwrap_or_default() != pattern {
+                    self.filter = (!pattern.is_empty()).then(|| pattern.to_owned());
+                    self.reset_log_scroll();
                 }
                 if k.code == KeyCode::Enter || k.code == KeyCode::Esc {
                     self.focus = Focus::List;
@@ -138,11 +132,10 @@ impl Ui {
                             self.filter_input.clear();
                         }
                     }
+                    KeyCode::Left => self.step_toward(Panel::Logs, cmd),
+                    KeyCode::Right => self.step_toward(Panel::Detail, cmd),
                     code if self.browser.is_some() => self.browser_key(code, cmd),
-                    KeyCode::Char('c') => self.open_browser(cmd),
                     KeyCode::Enter | KeyCode::Char('d') => self.open_popup(Focus::Detail),
-                    KeyCode::Left => self.panel = Panel::Logs,
-                    KeyCode::Right => self.panel = Panel::Detail,
                     KeyCode::Char('v') => {
                         self.panel = match self.panel {
                             Panel::Logs => Panel::Detail,
@@ -179,16 +172,19 @@ impl Ui {
                     KeyCode::Char('f') => {
                         self.log_paused = !self.log_paused;
                         if !self.log_paused {
-                            self.log_scroll = 0;
+                            self.reset_log_scroll();
                         }
                     }
-                    KeyCode::Char('w') => self.log_wrap = !self.log_wrap,
-                    KeyCode::Char('C') => self.log_lines.clear(),
+                    KeyCode::Char('w') => {
+                        self.log_wrap = !self.log_wrap;
+                        self.log_row_offset = 0;
+                    }
+                    KeyCode::Char('C') => self.clear_logs(),
                     KeyCode::PageUp => {
                         self.log_paused = true;
-                        self.log_scroll += 10;
+                        self.log_row_offset = self.log_row_offset.saturating_add(self.log_page);
                     }
-                    KeyCode::PageDown => self.log_scroll = self.log_scroll.saturating_sub(10),
+                    KeyCode::PageDown if self.log_paused => self.log_row_offset = self.log_row_offset.saturating_sub(self.log_page),
                     KeyCode::Char('o') => self.open_popup(Focus::Operations),
                     KeyCode::Char('/') => {
                         self.panel = Panel::Logs;
@@ -205,7 +201,9 @@ impl Ui {
                     KeyCode::Esc => {
                         // one Esc clears the filter/zoom before anything else
                         if self.filter.is_some() || self.zoom > 0 {
-                            self.filter = None;
+                            if self.filter.take().is_some() {
+                                self.reset_log_scroll();
+                            }
                             self.filter_input.clear();
                             self.zoom = 0;
                         }

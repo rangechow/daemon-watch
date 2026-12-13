@@ -228,7 +228,9 @@ CLI/TUI 是独立客户端，退出、断线或取消本地等待不会使 manag
 
 网络更新和输入通过消息进入 UI，绘制路径不等待业务操作。排序/刷新后维持原对象选择；筛选隐藏已选项时显示隐藏数量并要求显式保留/清除，不自动改选相邻行。确认提交使用冻结集合；新刷新只能使计划过期，不能自动增加成员。
 
-连接断开将数据标记 stale，停止提交控制，不显示虚假 accepted；重连重新握手和拉取投影，再查询未知请求。状态颜色配文字，服务投影增加 process={instance_id,pid,name,uid,cpu_percent,rss_bytes,uptime_ms,sampled_at_ms}，每秒来自主进程的 OS 采样。CPU 首样本为 null；样本失败、实例不匹配、不再存活或超过 3 秒时 process=null。CLI status 增加 CPU%、RSS MiB 和 UPTIME s；TUI 详情同时显示名称及 UID。CPU/内存未可靠获取不显示假数值。窄窗口保留服务选择、状态和内容区，初次绘制与 resize 使用实际尺寸。
+连接断开将数据标记 stale，停止提交控制，不显示虚假 accepted。重连重新握手和拉取投影，再查询未知请求。状态颜色配文字。窄窗口保留服务选择、状态和内容区，初次绘制与 resize 使用实际尺寸。
+
+服务投影的 `process` 来自约每 5 秒一次的主进程 OS 采样，字段见[脚本协议 §9](../SCRIPT-PROTOCOL.md#9-dw-内置资源观测)。CPU 首样本为 null。样本失败、实例不匹配、不再存活或超过 15 秒时 `process=null`。CLI status 显示当前 CPU%、RSS MiB 和 UPTIME s。TUI 详情同时显示名称、UID、最近 10 分钟和 24 小时的资源统计。仅详情可见时通过 `resource_service` 获取所选服务最近 10 分钟的散点。连接旧管理器时按其已有字段展示。
 
 工具焦点内 Ctrl-C/Ctrl-D、Tab、方向键归工具，不能触发服务操作；拟定 Ctrl-A 后 Esc 返回 dw，双 Ctrl-A 输入该字符，帮助随焦点显示。返回列表、退出客户端、结束前端、结束工具、取消等待、取消操作分别显示，不能复用一个“退出”动作。
 

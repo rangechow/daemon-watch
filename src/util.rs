@@ -36,6 +36,15 @@ pub fn ms_to_rfc3339(ms: i64) -> String {
         .unwrap_or_default()
 }
 
+/// Render the manager's receive time in the viewer's time zone, using the offset at that instant.
+pub(crate) fn local_log_time(ms: Option<i64>, with_millis: bool) -> String {
+    let (format, missing) = if with_millis { ("%T%.3f", "--:--:--.---") } else { ("%T", "--:--:--") };
+    let Some(utc) = ms.and_then(chrono::DateTime::from_timestamp_millis) else {
+        return missing.into();
+    };
+    utc.with_timezone(&chrono::Local).time().format(format).to_string()
+}
+
 /// Parse durations like `250ms`, `5s`, `2m`, `1h`, `1h30m`. Bare integers are rejected
 /// so that units are always explicit.
 pub fn parse_duration(s: &str) -> Result<Duration, String> {
@@ -183,6 +192,14 @@ pub fn truncate_str(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_log_time_handles_missing_and_invalid_timestamps() {
+        for ms in [None, Some(i64::MIN), Some(i64::MAX)] {
+            assert_eq!(local_log_time(ms, false), "--:--:--");
+            assert_eq!(local_log_time(ms, true), "--:--:--.---");
+        }
+    }
 
     #[test]
     fn durations() {

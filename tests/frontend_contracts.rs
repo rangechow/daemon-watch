@@ -353,8 +353,71 @@ fn real_tui_observation_to_display_meets_one_second_target() {
 }
 
 #[test]
+fn real_tui_pages_through_one_long_log_and_returns_to_following() {
+    let e = Env::with_config(|_| {
+        format!(
+            r#"
+schema_version: 2
+project_id: frontend-contracts
+services:
+  a:
+    mode: foreground
+    foreground: {{run: {{command: [/bin/sh, -c, 'echo message-start-{}-message-end; echo newest-record; exec /bin/sleep 300']}}, stop_timeout: 1s}}
+"#,
+            "x".repeat(4096)
+        )
+    });
+    let mut tui = Frontend::open(&e, None);
+    tui.wait("message-start");
+    tui.wait("…");
+    tui.wait_absent("message-end");
+    tui.send(b"w");
+    tui.wait("[wrap]");
+    tui.wait("message-end");
+    tui.wait("newest-record");
+    tui.wait_absent("message-start");
+    tui.send(b"\x1b[5~"); // PgUp
+    tui.wait("[paused]");
+    tui.wait("message-start");
+    tui.wait_absent("newest-record");
+    tui.send(b"\x1b[6~"); // PgDn
+    tui.wait("message-end");
+    tui.wait("newest-record");
+    tui.send(b"f");
+    tui.wait("[follow]");
+    tui.send(b"\x1b[5~");
+    tui.wait("[paused]");
+    tui.send(b"\t");
+    tui.wait("log: svc:a:actions");
+    tui.wait("[follow]");
+    tui.send(b"q");
+    assert_eq!(tui.finish(), 0);
+}
+
+#[test]
 fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     let e = Env::new();
+    // Start the short-lived frontend session only after sampling has started.
+    e.until(|| {
+        e.json(&["status"])["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["process"]["rss_bytes"].is_u64())
+    });
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let reader = rt.block_on(dw::client::Client::connect(Some("frontend-contracts"), false)).unwrap();
+    let snapshot = rt.block_on(reader.get("/v1/services?resource_service=b")).unwrap();
+    assert!(snapshot["items"][0]["process"].get("points").is_none());
+    let process = &snapshot["items"][1]["process"];
+    let points = process["points"].as_array().unwrap();
+    assert_eq!(points.len(), process["window"]["samples"].as_u64().unwrap() as usize);
+    assert_eq!(points[0]["offset_ms"], 0);
+    assert!(points[0]["cpu_percent"].is_null());
+    let last = points.last().unwrap();
+    assert_eq!(last["offset_ms"], process["window"]["span_ms"]);
+    assert_eq!(last["rss_bytes"], process["rss_bytes"]);
+    assert!(process["day"].get("points").is_none());
     let mut tui = Frontend::open(&e, None);
     tui.wait("selected: a");
     tui.wait("MiB");
@@ -379,9 +442,16 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     // Unlike the popup, the lower detail view leaves the service list interactive.
     tui.send(b"\x1b[C");
     tui.wait("detail: a");
+    tui.wait("Last 10m");
+    tui.wait("CPU avg");
+    tui.wait("RSS avg");
+    tui.wait("Last 24h");
+    tui.wait("CPU % · 10m");
+    tui.wait("RSS MiB · 10m");
     tui.wait_absent("log: svc:a");
     tui.send(b"j");
     tui.wait("detail: b");
+    tui.wait("RSS MiB · 10m");
     let screen = tui.text();
     assert!(
         screen.contains("NAME") && screen.contains("liveness alive") && screen.contains("selected: b"),
@@ -396,6 +466,10 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.send(b"d");
     tui.wait("detail: a");
     tui.wait("liveness alive");
+    tui.wait("Last 10m");
+    tui.wait("Last 24h");
+    tui.wait("CPU % · 10m");
+    tui.wait("RSS avg");
     tui.send(b"\x1b");
     tui.wait_absent("detail: a");
     tui.wait("selected: a");
@@ -490,9 +564,9 @@ services:
     });
     let mut tui = Frontend::open(&e, None);
     tui.wait("retained-service-log");
-    tui.send(b"c");
+    tui.send(b"\x1b[C");
     tui.wait("nested");
-    tui.send(b"\r");
+    tui.send(b"c\r"); // c must leave Config active so Enter opens the directory.
     tui.wait("port +&%.ini");
     tui.send(b"j\r");
     tui.wait("preview-only=first");
@@ -507,13 +581,23 @@ services:
     tui.wait("retained-service-log");
     assert!(!tui.text().contains("preview-only"));
 
+    tui.send(b"\x1b[C");
+    tui.wait("nested");
+    tui.send(b"\x1b[C");
+    tui.wait("detail: a");
+    tui.send(b"\x1b[D");
+    tui.wait("nested");
+    tui.send(b"\x1b[D");
+    tui.wait("retained-service-log");
+    tui.send(b"cv"); // c must leave Logs active so v switches to Detail.
+    tui.wait("detail: a");
+
     // Wait for the new service declaration in the same frontend before browsing the replaced source.
     std::fs::write(e.work.path().join("app/revised.ini"), "preview-only=reloaded\n").unwrap();
     e.until(|| e.json(&["status"])["items"][0]["operation"].is_null());
     e.reload("services:\n  a: {display_name: revised-app, configs: [{id: main, path: revised.ini}]}\n");
-    tui.send(b"v");
     tui.wait("revised-app");
-    tui.send(b"vc");
+    tui.send(b"\x1b[D");
     tui.wait("preview-only=reloaded");
     tui.send(b"q");
     assert_eq!(tui.finish(), 0);

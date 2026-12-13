@@ -50,7 +50,7 @@ impl Column {
         })
     }
 
-    fn cell(self, service: &Value, marked: bool, selected: bool) -> Cell<'static> {
+    fn cell(self, service: &Value, process: &Value, marked: bool, selected: bool) -> Cell<'static> {
         let text = match self {
             Self::Name => format!(
                 "{}{} {}",
@@ -71,9 +71,9 @@ impl Column {
                 .filter(|pid| *pid > 0)
                 .map(|pid| pid.to_string())
                 .unwrap_or("-".into()),
-            Self::Cpu => service["process"]["cpu_percent"].as_f64().map(|cpu| format!("{cpu:.1}%")).unwrap_or("-".into()),
-            Self::Memory => service["process"]["rss_bytes"].as_u64().map(memory).unwrap_or("-".into()),
-            Self::Uptime => service["process"]["uptime_ms"].as_u64().map(uptime).unwrap_or("-".into()),
+            Self::Cpu => process["cpu_percent"].as_f64().map(|cpu| format!("{cpu:.1}%")).unwrap_or("-".into()),
+            Self::Memory => process["rss_bytes"].as_u64().map(memory).unwrap_or("-".into()),
+            Self::Uptime => process["uptime_ms"].as_u64().map(uptime).unwrap_or("-".into()),
             Self::Check => match (service["hang"]["confirmed_hung"].as_bool(), service["hang"]["status"].as_str()) {
                 (Some(true), _) => "HUNG",
                 (_, Some("pass")) => "ok",
@@ -212,7 +212,8 @@ impl Ui {
                 let id = service["service_id"].as_str().unwrap_or("");
                 let marked = self.marked.contains(id);
                 let selected = self.selected.as_deref() == Some(id);
-                Row::new(columns.iter().map(|column| column.cell(service, marked, selected)).collect::<Vec<_>>())
+                let process = self.current_process(service);
+                Row::new(columns.iter().map(|column| column.cell(service, process, marked, selected)).collect::<Vec<_>>())
             })
             .collect();
         let selected = self

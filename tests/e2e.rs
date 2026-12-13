@@ -727,6 +727,44 @@ fn impact_confirmation_enforced_server_side() {
 }
 
 #[test]
+fn local_log_time_uses_the_viewers_timezone_for_logs_and_events() {
+    let e = Env::new();
+    let cfg = e.write("c.yaml", &fg_config(""));
+    let (code, out, err) = e.dw(&["start", "-f", cfg.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}{err}");
+
+    // Read the same first event even as the manager appends more. Only the child sees TZ.
+    let read = |tz: &str, args: &[&str]| {
+        let output = Command::new(BIN)
+            .args(args)
+            .args(["--limit", "1"])
+            .env("DW_ROOT", e.root.path())
+            .env("TZ", tz)
+            .current_dir(e.work.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let first_frame = |tz| {
+        let out = read(tz, &["events", "--format", "json"]);
+        serde_json::from_str::<Value>(out.lines().next().unwrap()).unwrap()
+    };
+    let frame = first_frame("UTC0");
+    assert_eq!(frame["type"], "record");
+    assert_eq!(first_frame("CST-8"), frame);
+    let utc = chrono::DateTime::from_timestamp_millis(frame["record"]["ts_ms"].as_i64().unwrap()).unwrap();
+    let text = frame["record"]["text"].as_str().unwrap();
+    let east = utc + chrono::Duration::hours(8);
+    assert_eq!(read("UTC0", &["events"]), format!("{} event  {text}\n", utc.format("%H:%M:%S%.3f")));
+    assert_eq!(
+        read("CST-8", &["logs", "--source", "events"]),
+        format!("{} event  {text}\n", east.format("%H:%M:%S%.3f"))
+    );
+}
+
+#[test]
 fn persisted_output_and_diagnostics() {
     let e = Env::new();
     let cfg = e.write(
@@ -1566,6 +1604,22 @@ services:
     assert_eq!(first["process"]["pid"], pid);
     assert!(first["process"]["rss_bytes"].as_u64().unwrap() > 0);
     assert!(first["process"]["uptime_ms"].as_u64().unwrap() > 0);
+    let process = &first["process"];
+    assert_eq!(process["sample_interval_secs"], 5);
+    assert!(process.get("points").is_none());
+    for (key, secs) in [("window", 600_u64), ("day", 86_400)] {
+        let window = &process[key];
+        assert_eq!(window["window_secs"], secs);
+        assert!((2..=secs / 5 + 1).contains(&window["samples"].as_u64().unwrap()));
+        assert!((5000..=secs * 1000).contains(&window["span_ms"].as_u64().unwrap()));
+        let cpu = window["cpu_min_percent"].as_f64().unwrap()..=window["cpu_peak_percent"].as_f64().unwrap();
+        assert!(cpu.contains(&process["cpu_percent"].as_f64().unwrap()));
+        assert!(cpu.contains(&window["cpu_avg_percent"].as_f64().unwrap()));
+        let rss = window["rss_min_bytes"].as_u64().unwrap()..=window["rss_peak_bytes"].as_u64().unwrap();
+        assert!(rss.contains(&process["rss_bytes"].as_u64().unwrap()));
+        assert!(rss.contains(&window["rss_avg_bytes"].as_u64().unwrap()));
+        assert!(window["rss_change_bytes"].is_i64());
+    }
     let (code, out, err) = e.dw(&["status"]);
     assert_eq!(code, 0);
     assert!(err.is_empty(), "{err}");
@@ -1592,6 +1646,11 @@ services:
         let s = e.svc("d");
         s["instance"]["pid"] != pid && s["process"]["pid"] == s["instance"]["pid"] && s["process"]["cpu_percent"].is_number()
     });
+    let replacement = e.svc("d");
+    let process = &replacement["process"];
+    assert_eq!(process["instance_id"], replacement["instance"]["instance_id"]);
+    assert!(process["window"]["span_ms"].as_u64().unwrap() <= process["uptime_ms"].as_u64().unwrap());
+    assert_eq!(process["day"]["span_ms"], process["window"]["span_ms"]);
     let (code, out, err) = e.dw(&["service", "stop", "-s", "d", "--yes", "--wait"]);
     assert_eq!(code, 0, "{out} / {err}");
     let stopped = e.svc("d");

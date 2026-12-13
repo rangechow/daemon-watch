@@ -1,7 +1,6 @@
 use crate::terminal::{ScreenSnapshot, TermClientFrame, TermFrame};
 use crate::tui::background::{Cmd, Msg};
-use ratatui::style::{Color, Style};
-use ratatui::text::{Line, Span};
+use ratatui::text::Line;
 use ratatui::widgets::TableState;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -56,7 +55,11 @@ pub(super) struct Ui {
     pub(super) log_lines: VecDeque<Line<'static>>,
     pub(super) log_paused: bool,
     pub(super) log_wrap: bool,
+    /// Complete records newer than the bottom of the paused view, including filtered records.
     pub(super) log_scroll: usize,
+    /// Rows hidden at the end of the bottom record. A negative move reveals newer records.
+    pub(super) log_row_offset: isize,
+    pub(super) log_page: isize,
     pub(super) notices: VecDeque<(Instant, String)>,
     pub(super) focus: Focus,
     /// (action, targets, plan returned by the manager)
@@ -124,6 +127,8 @@ impl Ui {
             log_paused: false,
             log_wrap: false,
             log_scroll: 0,
+            log_row_offset: 0,
+            log_page: 1,
             notices: VecDeque::new(),
             focus: Focus::List,
             confirm: None,
@@ -226,6 +231,21 @@ impl Ui {
         self.all_services().iter().find(|s| s["service_id"].as_str() == Some(sel) && self.visible(s))
     }
 
+    // A cached snapshot can outlive its readings if the manager stops responding.
+    pub(super) fn current_process<'a>(&self, service: &'a Value) -> &'a Value {
+        let process = &service["process"];
+        let interval = process["sample_interval_secs"].as_u64().unwrap_or(1);
+        if self.stale.is_some()
+            || process["sampled_at_ms"]
+                .as_i64()
+                .is_some_and(|at| !crate::app::ProcessMetrics::is_fresh(at, crate::util::now_ms(), interval))
+        {
+            &Value::Null
+        } else {
+            process
+        }
+    }
+
     pub(super) fn sources(&self) -> Vec<String> {
         let mut v: Vec<String> = self
             .selected_svc()
@@ -315,7 +335,7 @@ impl Ui {
             Msg::Snapshot(v) => {
                 if self.browser.is_some() && self.snap["config_revision"] != v["config_revision"] {
                     self.browser = None;
-                    self.notice("configuration changed; press c to reopen".into());
+                    self.notice("configuration changed; preview closed".into());
                 }
                 self.snap = v;
                 self.stale = None;
@@ -381,44 +401,7 @@ impl Ui {
                 if generation != self.log_generation {
                     return; // late frame from a previous view
                 }
-                let line = match frame["type"].as_str() {
-                    Some("record") => {
-                        let r = &frame["record"];
-                        let ts = crate::util::ms_to_rfc3339(r["ts_ms"].as_i64().unwrap_or(0));
-                        let st = r["stream"].as_str().unwrap_or("");
-                        let color = match st {
-                            "stderr" => Color::Red,
-                            "event" => Color::Cyan,
-                            _ => Color::Reset,
-                        };
-                        Line::from(vec![
-                            Span::styled(format!("{} ", ts.get(11..19).unwrap_or("")), Style::default().fg(Color::DarkGray)),
-                            Span::styled(crate::cli::escape_ctrl(r["text"].as_str().unwrap_or("")), Style::default().fg(color)),
-                        ])
-                    }
-                    Some("gap") => Line::styled(
-                        format!(
-                            "··· gap {}..{} ({}) ···",
-                            frame["from_seq"],
-                            frame["to_seq"],
-                            frame["reason"].as_str().unwrap_or("")
-                        ),
-                        Style::default().fg(Color::Yellow),
-                    ),
-                    Some("error") => Line::styled(
-                        format!("··· {} ···", frame["message"].as_str().unwrap_or("")),
-                        Style::default().fg(Color::Yellow),
-                    ),
-                    Some("end") => Line::styled("··· source closed ···", Style::default().fg(Color::DarkGray)),
-                    _ => return,
-                };
-                self.log_lines.push_back(line);
-                while self.log_lines.len() > 2000 {
-                    self.log_lines.pop_front();
-                }
-                if self.log_paused {
-                    self.log_scroll += 1;
-                }
+                self.append_log(&frame);
             }
             Msg::Term { generation, frame } => {
                 if generation != self.term_generation {

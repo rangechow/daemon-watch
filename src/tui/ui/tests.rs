@@ -7,6 +7,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 mod config_browser;
 mod layout;
+mod logs;
 fn key(c: KeyCode) -> KeyEvent {
     KeyEvent::new(c, KeyModifiers::NONE)
 }
@@ -44,6 +45,22 @@ fn render(u: &mut Ui) -> String {
     terminal.draw(|frame| u.draw(frame)).unwrap();
     terminal.backend().buffer().content.iter().map(|c| c.symbol()).collect()
 }
+
+#[test]
+fn local_log_time_shows_seconds_and_preserves_the_message() {
+    let (mut u, tx, _) = ui();
+    let instant = chrono::DateTime::parse_from_rfc3339("2026-12-13T02:30:00.123Z").unwrap();
+    u.apply(
+        Msg::Log {
+            generation: u.log_generation,
+            frame: json!({"type":"record","record":{"ts_ms":instant.timestamp_millis(),"stream":"stdout","text":"service 02:30 UTC"}}),
+        },
+        &tx,
+    );
+    let local = instant.with_timezone(&chrono::Local);
+    assert!(render(&mut u).contains(&format!("{} service 02:30 UTC", local.format("%H:%M:%S"))));
+}
+
 #[test]
 fn detach_and_explicit_session_end_are_distinct() {
     let (mut u, tx, mut rx) = ui();
