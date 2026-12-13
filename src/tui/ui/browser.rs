@@ -135,6 +135,10 @@ impl Ui {
 }
 
 impl Browser {
+    pub(super) fn can_open(&self) -> bool {
+        matches!(&self.page, Page::Directory(entries) if !entries.is_empty())
+    }
+
     pub(super) fn apply(&mut self, result: Result<Value, String>) {
         let mut item = match result {
             Ok(item) => item,

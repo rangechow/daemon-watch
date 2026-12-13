@@ -1,6 +1,7 @@
 //! Layout and interaction regressions at real terminal sizes.
 use super::*;
 use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
+mod groups;
 
 fn frame(u: &mut Ui, width: u16, height: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -15,6 +16,14 @@ fn lines(buffer: &Buffer) -> Vec<String> {
 }
 
 fn populated(u: &mut Ui) {
+    u.snap["project_id"] = json!("demo");
+    u.snap["manager_status"] = json!("serving");
+    u.snap["manager_run_id"] = json!("run-0123456789abcdef0123");
+    u.snap["launch_mode"] = json!("foreground");
+    u.session["session_id"] = json!("fs-0123456789abcdef0123");
+    let now = crate::util::now_ms();
+    u.session["idle_deadline_ms"] = json!(now + 1_800_000);
+    u.session["max_deadline_ms"] = json!(now + 86_400_000);
     for (i, s) in u.snap["items"].as_array_mut().unwrap().iter_mut().enumerate() {
         s["instance"] = json!({"pid":4242 + i});
         s["process"] = json!({"cpu_percent":12.5, "rss_bytes":134217728, "uptime_ms":90061000});
@@ -23,6 +32,105 @@ fn populated(u: &mut Ui) {
         s["recovery"] = json!({"state":"allowed"});
     }
     u.log_lines.push_back("business-log-message".into());
+}
+
+#[test]
+fn global_header_uses_all_included_services_and_keeps_notices_off_the_panel_keys() {
+    let (mut u, _, _) = ui();
+    populated(&mut u);
+    u.snap["items"][1]["observed_liveness"] = json!("absent");
+    u.snap["items"].as_array_mut().unwrap().push(json!({"service_id":"other","included":false}));
+    u.snap["active_operations"] = json!([{"operation_id":"op-2"}]);
+    u.service_query = "alive".into();
+    let rows = lines(&frame(&mut u, 80, 24));
+    assert!(rows[0].starts_with('┌') && rows[0].ends_with('┐'));
+    for key in ["↑↓ select", "Enter detail", "m menu", "Space mark", "g filter", "S sort"] {
+        assert!(rows[0].contains(key), "missing {key}: {}", rows[0]);
+    }
+    assert!(rows[1].contains("project demo") && rows[1].contains("serving") && rows[1].contains("control") && rows[1].contains("foreground"));
+    assert!(rows[2].contains("run-0123456789abcdef0123") && rows[2].contains("alive 1/2") && rows[2].contains("active ops 1"));
+    assert!(rows[3].contains("fs-0123456789abcdef0123") && rows[3].contains("idle") && rows[3].contains("lifetime"));
+    assert!(rows[4].starts_with('└') && rows[4].contains("? help") && rows[4].contains("Q end session") && rows[4].ends_with('┘'));
+    assert!(rows[5].contains("services (1/3)"));
+    assert!(rows[23].contains("Tab source") && rows[23].contains("/ filter") && !rows[23].contains("select"));
+    u.notice("restart: success".into());
+    let updated = lines(&frame(&mut u, 80, 24));
+    assert!(updated[4].contains("restart: success"));
+    assert_eq!(updated[0], rows[0]);
+    assert_eq!(updated[23], rows[23]);
+}
+
+#[test]
+fn global_header_prioritizes_connection_state_and_stops_advertising_writes() {
+    let (mut u, tx, _) = ui();
+    populated(&mut u);
+    u.snap["project_id"] = json!("long-project-name".repeat(10));
+    let rows = lines(&frame(&mut u, 132, 36));
+    assert!(rows[0].contains("s start") && rows[0].contains("x stop") && rows[0].contains("r restart") && rows[0].contains("L reload"));
+    assert!(rows[1].contains('…') && rows[1].contains("serving"));
+    u.read_only = true;
+    let rows = lines(&frame(&mut u, 132, 36));
+    assert!(rows[1].contains("READ-ONLY") && !rows[0].contains("s start"));
+    u.read_only = false;
+    u.apply(Msg::Disconnected("connection lost".into()), &tx);
+    for width in [48, 80, 132] {
+        let rows = lines(&frame(&mut u, width, 24));
+        assert!(rows[1].contains("STALE") && !rows[1].contains("serving"));
+        assert!(rows[2].contains("connection lost") && !rows[2].contains("alive"));
+        assert!(!rows[0].contains("s start"));
+    }
+}
+
+#[test]
+fn bottom_keys_follow_log_controls_config_directory_preview_and_detail() {
+    let (mut u, tx, _rx) = ui();
+    u.snap["items"][0]["config_sources"] = json!(["main"]);
+    for c in ['f', 'w'] {
+        u.on_key(key(KeyCode::Char(c)), &tx);
+    }
+    let logs = lines(&frame(&mut u, 132, 36));
+    assert!(logs[35].contains("w unwrap") && logs[35].contains("f follow"));
+    u.on_key(key(KeyCode::Right), &tx);
+    u.browser
+        .as_mut()
+        .unwrap()
+        .apply(Ok(json!({"kind":"directory","entries":[{"name":"a","directory":false}]})));
+    let directory = lines(&frame(&mut u, 80, 24));
+    assert!(directory[0].contains("Esc return to services") && !directory[0].contains("Enter detail"));
+    assert!(directory[23].contains("↑↓ move") && directory[23].contains("Enter open") && directory[23].contains("R refresh"));
+    u.browser.as_mut().unwrap().apply(Ok(json!({"kind":"file","text":"contents"})));
+    let preview = lines(&frame(&mut u, 80, 24));
+    assert!(preview[23].contains("↑↓ scroll") && !preview[23].contains("Enter open"));
+    u.on_key(key(KeyCode::Right), &tx);
+    let detail = lines(&frame(&mut u, 132, 36));
+    assert_eq!(logs[0], detail[0]);
+    assert!(detail[35].contains("PgUp/PgDn scroll") && !detail[35].contains("Tab source") && !detail[35].contains("Enter detail"));
+    u.focus = Focus::Tool;
+    let tool = lines(&frame(&mut u, 80, 24));
+    assert!(tool[2].contains("tool") && tool[23].contains("Ctrl-A Esc") && !tool[0].contains("↑↓ select"));
+}
+
+#[test]
+fn service_filter_and_task_validation_leave_their_active_prompts_visible() {
+    let (mut u, tx, _rx) = ui();
+    u.on_key(key(KeyCode::Char('g')), &tx);
+    u.on_key(key(KeyCode::Char('b')), &tx);
+    let rows = lines(&frame(&mut u, 80, 24));
+    assert!(rows[0].contains("Enter apply") && rows[0].contains("Esc clear"));
+    assert!(rows[5].contains("services (@group, tag, name, state): b"));
+    assert!(!rows[23].contains("w wrap"));
+    u.on_key(key(KeyCode::Esc), &tx);
+    u.config = json!({"actions":{"maintenance":{"params":{"a":{"required":true},"b":{},"c":{},"d":{},"e":{}}}}});
+    u.on_key(key(KeyCode::Char('a')), &tx);
+    u.on_key(key(KeyCode::Enter), &tx);
+    for _ in 0..5 {
+        u.on_key(key(KeyCode::Enter), &tx);
+    }
+    assert_eq!(u.focus, Focus::TaskForm);
+    for height in [12, 24] {
+        let rows = lines(&frame(&mut u, 80, height));
+        assert!(rows.last().unwrap().contains("a is required"), "{rows:?}");
+    }
 }
 
 #[test]
@@ -103,6 +211,18 @@ fn detail_panel_and_popup_show_the_selected_process_window() {
         u.on_key(key(action), &tx);
         let rows = lines(&frame(&mut u, 80, 24));
         println!("Detail (80x24):\n{}", rows.join("\n"));
+        assert!(rows.iter().any(|row| row.contains("CPU avg 39.6%")));
+        // On a 24-row terminal the inline chart now continues below the fold.
+        // Verify its labels are reachable without opening the popup or hiding the table.
+        let rows = if u.focus == Focus::List {
+            u.on_key(key(KeyCode::PageDown), &tx);
+            let scrolled = lines(&frame(&mut u, 80, 24));
+            assert!(scrolled.iter().any(|row| row.contains("-30s") && row.contains("latest")));
+            u.on_key(key(KeyCode::Home), &tx);
+            lines(&frame(&mut u, 80, 27))
+        } else {
+            rows
+        };
         for expected in [
             "CPU 12.5%  RSS 128.0 MiB  uptime 90061s",
             "Last 10m  ·  4 samples over 30s",
@@ -277,7 +397,7 @@ fn zoom_gives_height_to_logs_and_esc_restores_the_two_panes() {
     assert!(!rows.iter().any(|row| row.contains("NAME")));
     u.on_key(key(KeyCode::Esc), &tx);
     let rows = lines(&frame(&mut u, 80, 24));
-    assert!(rows[2].contains("services"));
+    assert!(rows[5].contains("services"));
     assert_eq!(u.selected.as_deref(), Some("b"));
     assert_eq!(u.current_source(), "svc:b:actions");
 }

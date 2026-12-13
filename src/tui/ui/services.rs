@@ -1,5 +1,5 @@
 //! Service table projection: responsive columns, process metrics and stable scrolling.
-use super::Ui;
+use super::{Ui, groups};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -9,7 +9,8 @@ use serde_json::Value;
 
 #[derive(Clone, Copy)]
 enum Column {
-    Name,
+    Name(u16),
+    Group(u16),
     State,
     Pid,
     Cpu,
@@ -24,7 +25,8 @@ enum Column {
 impl Column {
     fn header(self) -> &'static str {
         match self {
-            Self::Name => "   NAME",
+            Self::Name(_) => "   NAME",
+            Self::Group(_) => "GROUP",
             Self::State => "STATE",
             Self::Pid => "PID",
             Self::Cpu => "CPU%",
@@ -37,27 +39,31 @@ impl Column {
         }
     }
 
-    fn width(self) -> Constraint {
-        Constraint::Length(match self {
-            Self::Name => return Constraint::Min(12),
+    fn width(self, grouped: bool) -> u16 {
+        match self {
+            Self::Name(width) => width,
+            Self::Group(width) => width,
+            Self::State if grouped => 8,
             Self::State => 10,
             Self::Pid | Self::Cpu | Self::Check => 7,
             Self::Memory => 10,
+            Self::Uptime if grouped => 10,
             Self::Uptime => 11,
             Self::Intent => 8,
             Self::Recovery => 14,
             Self::Operation => 20,
-        })
+        }
     }
 
-    fn cell(self, service: &Value, process: &Value, marked: bool, selected: bool) -> Cell<'static> {
+    fn cell(self, service: &Value, process: &Value, group: &str, marked: bool, selected: bool) -> Cell<'static> {
         let text = match self {
-            Self::Name => format!(
+            Self::Name(width) => format!(
                 "{}{} {}",
                 if marked { "●" } else { " " },
                 if service["sidecar"] == true { "◆" } else { " " },
-                service["service_id"].as_str().unwrap_or("")
+                service_name(service["service_id"].as_str().unwrap_or(""), usize::from(width) - 3)
             ),
+            Self::Group(width) => groups::compact(group, width),
             Self::State => {
                 let live = service["observed_liveness"].as_str().unwrap_or("-");
                 format!(
@@ -118,8 +124,9 @@ impl Column {
                 "zombie" => Color::LightRed,
                 _ => Color::Yellow,
             },
-            Self::Name if service["sidecar"] == true => Color::LightCyan,
+            Self::Name(_) if service["sidecar"] == true => Color::LightCyan,
             _ if text == "-" => gray,
+            Self::Group(_) => Color::LightMagenta,
             Self::Cpu => Color::Cyan,
             Self::Memory => Color::LightBlue,
             Self::Check => match text {
@@ -153,34 +160,49 @@ impl Column {
     }
 }
 
-fn columns(width: u16) -> Vec<Column> {
+fn columns(width: u16, group_width: u16) -> Vec<Column> {
     use Column::*;
-    let mut columns = vec![Name, State];
-    if width >= 36 {
-        columns.push(Pid);
+    const MIN_NAME: u16 = 12;
+    let grouped = group_width > 0 && width >= 32;
+    let mut columns = vec![Name(MIN_NAME), State];
+    // Borders and the selection arrow take four cells. Leave room for the
+    // name, state and a short group label before adding optional metrics.
+    let mut spare = width.saturating_sub(4 + MIN_NAME + 1 + State.width(grouped));
+    let reserved = if grouped { group_width.min(8) + 1 } else { 0 };
+    for (threshold, column) in [
+        (36, Pid),
+        (48, Cpu),
+        (58, Memory),
+        (72, Uptime),
+        (80, Check),
+        (96, Intent),
+        (112, Recovery),
+        (128, Operation),
+    ] {
+        let cost = column.width(grouped) + 1;
+        if width < threshold || spare < reserved + cost {
+            break;
+        }
+        spare -= cost;
+        columns.push(column);
     }
-    if width >= 48 {
-        columns.push(Cpu);
+    if grouped {
+        let group = group_width.min(spare - 1);
+        columns.insert(1, Group(group));
+        spare -= group + 1;
     }
-    if width >= 58 {
-        columns.push(Memory);
-    }
-    if width >= 72 {
-        columns.push(Uptime);
-    }
-    if width >= 80 {
-        columns.push(Check);
-    }
-    if width >= 96 {
-        columns.push(Intent);
-    }
-    if width >= 112 {
-        columns.push(Recovery);
-    }
-    if width >= 128 {
-        columns.push(Operation);
-    }
+    columns[0] = Name(MIN_NAME + spare);
     columns
+}
+
+// Service IDs are ASCII. Keep the suffix that distinguishes numbered workers.
+fn service_name(id: &str, width: usize) -> String {
+    if id.is_ascii() && id.len() > width {
+        let prefix = width / 2;
+        let suffix = width - prefix - 1;
+        return format!("{}…{}", &id[..prefix], &id[id.len() - suffix..]);
+    }
+    id.to_owned()
 }
 
 fn memory(bytes: u64) -> String {
@@ -205,7 +227,8 @@ fn uptime(ms: u64) -> String {
 impl Ui {
     pub(super) fn draw_services(&mut self, f: &mut Frame, area: Rect) {
         let services = self.services();
-        let columns = columns(area.width);
+        let columns = columns(area.width, self.group_labels.width);
+        let grouped = matches!(columns.get(1), Some(Column::Group(_)));
         let rows: Vec<Row> = services
             .iter()
             .map(|service| {
@@ -213,7 +236,13 @@ impl Ui {
                 let marked = self.marked.contains(id);
                 let selected = self.selected.as_deref() == Some(id);
                 let process = self.current_process(service);
-                Row::new(columns.iter().map(|column| column.cell(service, process, marked, selected)).collect::<Vec<_>>())
+                let group = self.group_labels.get(id);
+                Row::new(
+                    columns
+                        .iter()
+                        .map(|column| column.cell(service, process, group, marked, selected))
+                        .collect::<Vec<_>>(),
+                )
             })
             .collect();
         let selected = self
@@ -233,22 +262,33 @@ impl Ui {
                 self.marked.len()
             )
         };
-        let footer = format!(
-            " selected: {}{}{} ",
-            self.selected.as_deref().unwrap_or("none"),
-            if services.iter().any(|s| s["sidecar"] == true) {
-                " │ ◆ sidecar"
-            } else {
-                ""
-            },
-            if services.iter().any(|s| s["observation_fresh"] == false) {
-                " │ * stale observation"
-            } else {
-                ""
+        let mut footer = format!(" selected: {}", self.selected.as_deref().unwrap_or("none"));
+        let mut legend = String::new();
+        if services.iter().any(|s| s["sidecar"] == true) {
+            legend.push_str(" │ ◆ sidecar");
+        }
+        if services.iter().any(|s| s["observation_fresh"] == false) {
+            legend.push_str(" │ * stale observation");
+        }
+        if let Some(id) = &self.selected
+            && self.group_labels.width > 0
+        {
+            // Both corners and the separator take five cells. Keep the legend visible.
+            let used = 5 + footer.len() + Line::from(legend.as_str()).width();
+            let room = usize::from(area.width).saturating_sub(used);
+            if room >= 3 {
+                footer.push_str(" │ ");
+                footer.push_str(&groups::compact(self.group_labels.get(id), room as u16));
             }
-        );
+        }
+        footer.push_str(&legend);
+        footer.push(' ');
         self.table_state.select(selected);
-        let table = Table::new(rows, columns.iter().map(|column| column.width()))
+        let widths = columns.iter().map(|column| match column {
+            Column::Name(_) => Constraint::Min(column.width(grouped)),
+            _ => Constraint::Length(column.width(grouped)),
+        });
+        let table = Table::new(rows, widths)
             .header(Row::new(columns.iter().map(|column| column.header())).style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)))
             .column_spacing(1)
             .block(Block::default().borders(Borders::ALL).title(title).title_bottom(Line::from(footer)))

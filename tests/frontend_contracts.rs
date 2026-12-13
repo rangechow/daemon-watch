@@ -20,6 +20,8 @@ impl Env {
 schema_version: 2
 project_id: frontend-contracts
 frontend_sessions: {idle_timeout: 3s, max_lifetime: 2m}
+groups:
+  backend: [a]
 services:
   a:
     mode: foreground
@@ -418,19 +420,42 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     assert_eq!(last["offset_ms"], process["window"]["span_ms"]);
     assert_eq!(last["rss_bytes"], process["rss_bytes"]);
     assert!(process["day"].get("points").is_none());
+    let panel_shortcuts = |tui: &Frontend| {
+        // Read physical terminal rows even if contents() joins wrapped lines or trims empty rows.
+        let screen = tui.parser.screen();
+        let mut rows = screen.rows(0, screen.size().1.get());
+        let top = rows.next().unwrap();
+        for hint in ["Services", "↑↓ select", "Enter detail", "m menu"] {
+            assert!(top.contains(hint), "missing {hint:?} in first row: {top}");
+        }
+        let bottom = rows.last().unwrap();
+        assert!(!bottom.contains("↑↓ select") && !bottom.contains("m menu"), "{bottom}");
+        bottom
+    };
     let mut tui = Frontend::open(&e, None);
     tui.wait("selected: a");
     tui.wait("MiB");
+    tui.wait("A About");
+    tui.wait("Tab source");
+    tui.wait("w wrap");
+    let logs = panel_shortcuts(&tui);
+    assert!(logs.contains("Tab source") && logs.contains("w wrap"), "{logs}");
     let screen = tui.text();
     let rows: Vec<_> = screen.lines().collect();
     let table = rows.iter().position(|row| row.contains("NAME") && row.contains("UPTIME")).unwrap();
     let log = rows.iter().position(|row| row.contains("log: svc:a")).unwrap();
     assert!(table < log, "{screen}");
     assert!(
-        rows[table].contains("PID") && rows[table].contains("CPU%") && rows[table].contains("MEM"),
+        rows[table].contains("GROUP") && rows[table].contains("PID") && rows[table].contains("CPU%") && rows[table].contains("MEM"),
         "{screen}"
     );
-    tui.wait("A About");
+    let grouped = rows[table + 1];
+    let ungrouped = rows[table + 2];
+    assert!(grouped.split_whitespace().any(|cell| cell == "a") && grouped.contains("@backend"), "{screen}");
+    assert!(
+        ungrouped.split_whitespace().any(|cell| cell == "b") && !ungrouped.contains("@backend"),
+        "{screen}"
+    );
     tui.send(b"A");
     tui.wait("About dw");
     tui.wait(concat!("dw ", env!("CARGO_PKG_VERSION")));
@@ -449,6 +474,10 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.wait("CPU % · 10m");
     tui.wait("RSS MiB · 10m");
     tui.wait_absent("log: svc:a");
+    tui.wait("PgUp/PgDn scroll");
+    tui.wait_absent("Tab source");
+    let detail = panel_shortcuts(&tui);
+    assert!(detail.contains("PgUp/PgDn scroll") && !detail.contains("Tab source"), "{detail}");
     tui.send(b"j");
     tui.wait("detail: b");
     tui.wait("RSS MiB · 10m");

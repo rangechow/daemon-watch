@@ -11,7 +11,7 @@
   <img src="docs/assets/dw-tui.gif" width="100%" alt="The dw demo shows db, api and worker alive. The operator pauses API logs, inspects CPU and memory, then switches to the database file log.">
 </picture>
 
-*Recorded with the [three-service demo](examples/demo/dw.yaml). Press `f` to pause logs, `v` for CPU and memory, and `j` / `k` to change services. [Still image](docs/assets/dw-tui.png)*
+*The recording shows the 1.3.x layout and the [three-service demo](examples/demo/dw.yaml). Press `f` to pause logs, `v` for CPU and memory, and `j` / `k` to change services. [Still image](docs/assets/dw-tui.png)*
 
 <a id="core-idea"></a>
 
@@ -115,6 +115,10 @@ The manager stops foreground services automatically. Naming `db` also stops the 
 ## TUI keys
 
 Run `dw tui` for controls or `dw tui --read-only` to inspect. Press `?` for the full key list or `A` for the client version.
+
+The top row shows shortcuts for the service table. The box below it shows project and session details, how many included services are alive, and the number of active operations. The bottom row follows the current panel as you switch between Logs, Config and Detail.
+
+In the demo, the `GROUP` column shows `@backend` for `api` and `worker`, and `-` for `db`. A suffix such as `+1` counts additional groups. Press `Enter` for the full list or press `g` and type `@backend` to filter the table.
 
 | Goal | Keys |
 | --- | --- |

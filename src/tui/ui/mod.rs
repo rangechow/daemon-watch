@@ -2,6 +2,8 @@
 mod about;
 mod browser;
 mod detail;
+mod groups;
+mod header;
 mod input;
 mod logs;
 mod menu;
@@ -12,6 +14,7 @@ mod render;
 mod run;
 mod scatter;
 mod services;
+mod shortcuts;
 mod state;
 #[cfg(test)]
 mod tests;

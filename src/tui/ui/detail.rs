@@ -112,6 +112,10 @@ impl Ui {
             )),
         ];
         append_process(&mut lines, self.current_process(s), width);
+        if self.group_labels.width > 0 {
+            let groups = self.group_labels.get(s["service_id"].as_str().unwrap_or(""));
+            lines.push(Line::from(format!("groups: {groups}")));
+        }
         lines.extend([
             Line::from(format!(
                 "hang check {}  fail {} pass {}  confirmed {}  {}",

@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use std::time::Instant;
 
 use super::browser::Browser;
+use super::groups::GroupLabels;
 use super::menu::{MenuItem, TaskForm};
 
 type Confirmation = (String, Vec<String>, BTreeMap<String, String>, Value);
@@ -42,6 +43,7 @@ pub(super) struct Ui {
     pub(super) project: Option<String>,
     pub(super) read_only: bool,
     pub(super) snap: Value,
+    pub(super) group_labels: GroupLabels,
     pub(super) stale: Option<String>,
     pub(super) selected: Option<String>,
     pub(super) marked: std::collections::BTreeSet<String>,
@@ -113,6 +115,7 @@ impl Ui {
             project,
             read_only,
             snap: Value::Null,
+            group_labels: GroupLabels::default(),
             stale: None,
             selected: None,
             marked: Default::default(),
@@ -336,6 +339,9 @@ impl Ui {
                 if self.browser.is_some() && self.snap["config_revision"] != v["config_revision"] {
                     self.browser = None;
                     self.notice("configuration changed; preview closed".into());
+                }
+                if self.snap["groups"] != v["groups"] {
+                    self.group_labels = GroupLabels::new(&v["groups"]);
                 }
                 self.snap = v;
                 self.stale = None;

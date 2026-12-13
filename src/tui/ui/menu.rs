@@ -54,7 +54,7 @@ impl Ui {
         self.service_query = c["service_query"].as_str().unwrap_or("").into();
         self.service_sort = c["service_sort"].as_u64().unwrap_or(0).min(2) as u8;
     }
-    fn control_reason(&self) -> Option<String> {
+    pub(super) fn control_reason(&self) -> Option<String> {
         if self.read_only {
             Some("read-only connection".into())
         } else if self.stale.is_some() {

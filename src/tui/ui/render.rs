@@ -1,8 +1,8 @@
-use super::{Focus, Panel, Ui};
+use super::{Focus, Ui};
 use crate::tui::screen::render_screen;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
 use std::time::Duration;
@@ -21,41 +21,20 @@ fn centered(a: Rect, w: u16, h: u16) -> Rect {
 impl Ui {
     pub(super) fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
-        let rows = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(2), Constraint::Min(5), Constraint::Length(1)])
-            .split(area);
-        // header
-        let status = self.snap["manager_status"].as_str().unwrap_or("connecting");
-        let hdr = format!(
-            " dw │ project {} │ run {} │ {} │ {} │ {}{}",
-            self.snap["project_id"].as_str().or(self.project.as_deref()).unwrap_or("?"),
-            self.snap["manager_run_id"].as_str().unwrap_or("?"),
-            self.snap["launch_mode"].as_str().unwrap_or("?"),
-            if self.read_only { "READ-ONLY" } else { "control" },
-            status,
-            self.stale.as_ref().map(|e| format!(" │ STALE: {e}")).unwrap_or_default()
-        );
-        f.render_widget(
-            Paragraph::new(format!(
-                "{hdr}\n session {} │ idle {}s │ lifetime {}s │ Q end session / q detach",
-                self.session["session_id"].as_str().unwrap_or("?"),
-                self.session["idle_deadline_ms"]
-                    .as_i64()
-                    .map(|v| (v - crate::util::now_ms()).max(0) / 1000)
-                    .unwrap_or(0),
-                self.session["max_deadline_ms"]
-                    .as_i64()
-                    .map(|v| (v - crate::util::now_ms()).max(0) / 1000)
-                    .unwrap_or(0)
-            ))
-            .style(
-                Style::default()
-                    .fg(Color::Black)
-                    .bg(if self.stale.is_some() { Color::Red } else { Color::Cyan }),
-            ),
-            rows[0],
-        );
+        let rows = Layout::vertical([Constraint::Length(self.header_height(area.height)), Constraint::Min(0), Constraint::Length(1)]).split(area);
+        let notice = self
+            .notices
+            .back()
+            .filter(|(t, _)| t.elapsed() < Duration::from_secs(6))
+            .map(|(_, n)| n.as_str());
+        // Modal dialogs can cover the global box. Keep their validation errors visible.
+        let header_notice = rows[0].height > 2 && matches!(self.focus, Focus::List | Focus::Filter | Focus::ServiceFilter);
+        self.draw_header(f, rows[0], notice.filter(|_| header_notice));
+        let foot = match notice {
+            Some(message) if !header_notice => Line::from(message).yellow(),
+            _ => self.panel_hints(area.width),
+        };
+        f.render_widget(Paragraph::new(foot).style(Style::default().fg(Color::White).bg(Color::DarkGray)), rows[2]);
         if self.focus == Focus::Tool {
             self.draw_tool(f, rows[1]);
         } else {
@@ -77,37 +56,14 @@ impl Ui {
             }
             self.draw_panel(f, panes[1]);
         }
-        // footer: notices or help line
-        let foot = match self.notices.back() {
-            Some((t, n)) if t.elapsed() < Duration::from_secs(6) => n.clone(),
-            _ => match self.focus {
-                Focus::Tool => " Ctrl-A Esc: back to dw │ Ctrl-A Ctrl-A: send Ctrl-A │ keys go to the tool".into(),
-                Focus::About => " Esc close │ ↑↓/PgUp/PgDn scroll │ Home/End │ ? help".into(),
-                Focus::Detail | Focus::Operations | Focus::Help => " ↑↓/PgUp/PgDn scroll │ Home/End │ Enter/Esc close │ d detail │ o operations".into(),
-                _ if self.browser.is_some() && area.width < 63 => " ←→ panel │ ↑↓ Enter │ Esc back".into(),
-                _ if self.browser.is_some() && area.width < 83 => " ←→ panel │ ↑↓ Enter │ ⌫ up │ Tab source │ R refresh │ Esc back".into(),
-                _ if self.browser.is_some() && area.width < 113 => " ←→ panel │ ↑↓ move │ Enter open │ Backspace up │ Tab source │ R refresh │ Esc back".into(),
-                _ if self.browser.is_some() => {
-                    " ←→ panel │ ↑↓/PgUp/PgDn move │ Enter open │ Backspace up │ Tab source │ R refresh │ +/- zoom │ Esc back │ ? help".into()
-                }
-                _ if area.width < 49 => " ↑↓ │ ←→ │ A About │ ? help │ q quit".into(),
-                _ if area.width < 68 => " ↑↓ select │ ←→ panel │ A About │ ? help │ q quit".into(),
-                _ if self.panel == Panel::Detail && area.width < 104 => " ↑↓ select │ ←→ panel │ PgUp/PgDn scroll │ A About │ ? help │ q quit".into(),
-                _ if self.panel == Panel::Detail => {
-                    " ↑↓ select │ ←→ panel │ PgUp/PgDn scroll │ Home/End │ Enter popup │ +/- zoom │ A About │ ? help │ q quit".into()
-                }
-                _ if area.width < 80 => " ↑↓ select │ ←→ panel │ Tab source │ w wrap │ A About │ ? help │ q".into(),
-                _ if area.width < 132 => " ↑↓ move │ ←→ panel │ Tab source │ w wrap │ f follow │ A About │ ? help │ q quit".into(),
-                _ => {
-                    " ↑↓ move │ ←→ panel │ d detail │ o ops │ s/x/r/L │ Tab source │ w wrap │ f follow │ / filter │ +/- zoom │ A About │ ? help │ q quit".into()
-                }
-            },
+        let dialog = Rect {
+            height: area.height.saturating_sub(rows[2].height),
+            ..area
         };
-        f.render_widget(Paragraph::new(foot).style(Style::default().fg(Color::White).bg(Color::DarkGray)), rows[2]);
         if self.focus == Focus::Confirm
             && let Some((a, t, params, p)) = &self.confirm
         {
-            let r = centered(area, 90, 18);
+            let r = centered(dialog, 90, 18);
             f.render_widget(Clear, r);
             let issues: Vec<String> = p["targets"]
                 .as_array()
@@ -139,7 +95,7 @@ impl Ui {
             );
         }
         if self.focus == Focus::Menu {
-            let r = centered(area, 90, (self.menu.len() as u16 + 4).min(22));
+            let r = centered(dialog, 90, (self.menu.len() as u16 + 4).min(22));
             f.render_widget(Clear, r);
             let items: Vec<ListItem> = self
                 .menu
@@ -166,7 +122,7 @@ impl Ui {
         if self.focus == Focus::TaskForm
             && let Some(form) = &self.form
         {
-            let r = centered(area, 90, (form.fields.len() as u16 * 2 + 5).min(26));
+            let r = centered(dialog, 90, (form.fields.len() as u16 * 2 + 5).min(26));
             f.render_widget(Clear, r);
             let lines: Vec<Line> = form
                 .fields
@@ -202,13 +158,18 @@ impl Ui {
         if matches!(self.focus, Focus::Filter | Focus::ServiceFilter) {
             let r = Rect {
                 x: area.x + 1,
-                y: area.y + area.height.saturating_sub(3),
+                y: if self.focus == Focus::ServiceFilter && self.zoom < 3 && !rows[1].is_empty() {
+                    rows[1].y
+                } else {
+                    area.y + area.height.saturating_sub(3)
+                },
                 width: area.width.saturating_sub(2),
                 height: 1,
             };
             f.render_widget(
                 Paragraph::new(if self.focus == Focus::ServiceFilter {
-                    format!("services (@group, tag, name, state): {}", self.service_query)
+                    let prompt = if r.width < 54 { "filter" } else { "services (@group, tag, name, state)" };
+                    format!("{prompt}: {}", self.service_query)
                 } else {
                     format!("/{}", self.filter_input)
                 })
