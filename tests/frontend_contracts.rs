@@ -397,6 +397,92 @@ services:
 }
 
 #[test]
+fn real_tui_search_cycles_through_individual_matches_in_logs_and_config() {
+    let e = Env::with_config(|work| {
+        // The same three matches span two lines more than a screen apart in each pane.
+        let text = format!(
+            "# before-first\nfirst=probe probe\n# after-first\n{}# before-last\nlast=probe\n# after-last\n",
+            "# filler\n".repeat(48)
+        );
+        std::fs::write(work.join("sample.ini"), text).unwrap();
+        r#"
+schema_version: 2
+project_id: frontend-contracts
+services:
+  a:
+    mode: foreground
+    foreground: {run: {command: [/bin/sh, -c, '/bin/cat sample.ini; echo log-ready; exec /bin/sleep 300']}, stop_timeout: 1s}
+    configs: [{id: main, path: sample.ini}]
+"#
+        .into()
+    });
+    let mut tui = Frontend::open(&e, None);
+    let check_context = |tui: &mut Frontend, name: &str| {
+        let before = format!("# before-{name}");
+        let hit = format!("{name}=probe");
+        let after = format!("# after-{name}");
+        tui.wait(&after);
+        let screen = tui.parser.screen();
+        let rows: Vec<_> = screen.rows(0, screen.size().1.get()).collect();
+        assert!(
+            rows.windows(3).any(|r| r[0].contains(&before) && r[1].contains(&hit) && r[2].contains(&after)),
+            "missing log context around {name}:\n{}",
+            screen.contents()
+        );
+    };
+    tui.wait("log-ready");
+    tui.send(b"/probe");
+    tui.wait("/probe");
+    tui.wait("[3/3]");
+    check_context(&mut tui, "last");
+    tui.send(b"\r");
+    tui.wait("n/N");
+    tui.wait("[follow]");
+    check_context(&mut tui, "last");
+    tui.send(b"n");
+    tui.wait("[1/3]");
+    tui.wait("[paused]");
+    tui.wait("first=probe probe");
+    check_context(&mut tui, "first");
+    tui.send(b"N");
+    tui.wait("[3/3]");
+    tui.wait("last=probe");
+    check_context(&mut tui, "last");
+    tui.send(b"\x1b");
+    tui.wait_absent("[3/3]");
+    tui.send(b"/not-present\r");
+    tui.wait("[no matches]");
+    tui.wait("n/N");
+    check_context(&mut tui, "last");
+    tui.send(b"\x1b");
+    tui.wait_absent("[no matches]");
+
+    tui.send(b"\x1b[C");
+    tui.wait("config: a:main");
+    tui.wait("first=probe probe");
+    tui.send(b"/probe\r");
+    tui.wait("[1/3]");
+    tui.send(b"n");
+    tui.wait("[2/3]");
+    tui.send(b"n");
+    tui.wait("[3/3]");
+    tui.wait("last=probe");
+    tui.send(b"n");
+    tui.wait("[1/3]");
+    tui.wait("first=probe probe");
+    tui.send(b"N");
+    tui.wait("[3/3]");
+    tui.wait("last=probe");
+    tui.send(b"\x1b");
+    tui.wait_absent("[3/3]");
+    tui.wait("config: a:main");
+    tui.send(b"\x1b");
+    tui.wait("log: svc:a");
+    tui.send(b"q");
+    assert_eq!(tui.finish(), 0);
+}
+
+#[test]
 fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     let e = Env::new();
     // Start the short-lived frontend session only after sampling has started.
@@ -445,6 +531,8 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     let table = rows.iter().position(|row| row.contains("NAME") && row.contains("UPTIME")).unwrap();
     let log = rows.iter().position(|row| row.contains("log: svc:a")).unwrap();
     assert!(table < log, "{screen}");
+    let tabs = rows[log];
+    assert!(tabs.find("Detail").unwrap() < tabs.find("Logs").unwrap() && !tabs.contains("Config"), "{tabs}");
     assert!(
         rows[table].contains("GROUP") && rows[table].contains("PID") && rows[table].contains("CPU%") && rows[table].contains("MEM"),
         "{screen}"
@@ -464,8 +552,10 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.send(b"\x1b");
     tui.wait_absent("About dw");
     tui.wait("log: svc:a");
+    tui.send(b"\x1b[Cj"); // With no config source, Right stays on Logs.
+    tui.wait("log: svc:b");
     // Unlike the popup, the lower detail view leaves the service list interactive.
-    tui.send(b"\x1b[C");
+    tui.send(b"k\x1b[D");
     tui.wait("detail: a");
     tui.wait("Last 10m");
     tui.wait("CPU avg");
@@ -478,7 +568,7 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.wait_absent("Tab source");
     let detail = panel_shortcuts(&tui);
     assert!(detail.contains("PgUp/PgDn scroll") && !detail.contains("Tab source"), "{detail}");
-    tui.send(b"j");
+    tui.send(b"\x1b[Dj"); // Left stays on Detail at the edge.
     tui.wait("detail: b");
     tui.wait("RSS MiB · 10m");
     let screen = tui.text();
@@ -490,7 +580,7 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.wait("log: svc:b");
     tui.send(b"kv");
     tui.wait("detail: a");
-    tui.send(b"\x1b[D");
+    tui.send(b"\x1b[C");
     tui.wait("log: svc:a");
     tui.send(b"d");
     tui.wait("detail: a");
@@ -593,6 +683,10 @@ services:
     });
     let mut tui = Frontend::open(&e, None);
     tui.wait("retained-service-log");
+    let screen = tui.text();
+    let tabs = screen.lines().find(|line| line.contains("log: svc:a")).unwrap();
+    let logs = tabs.find("Logs").unwrap();
+    assert!(tabs.find("Detail").unwrap() < logs && logs < tabs.find("Config").unwrap(), "{tabs}");
     tui.send(b"\x1b[C");
     tui.wait("nested");
     tui.send(b"c\r"); // c must leave Config active so Enter opens the directory.
@@ -602,7 +696,7 @@ services:
     std::fs::write(e.work.path().join("app/conf/nested/port +&%.ini"), "preview-only=updated\n").unwrap();
     tui.send(b"R");
     tui.wait("preview-only=updated");
-    tui.send(b"\x7f");
+    tui.send(b"\x1b[C\x7f"); // Right keeps the current file open, then Backspace goes up.
     tui.wait("base.ini");
     tui.send(b"\t");
     tui.wait("preview-only=other");
@@ -612,11 +706,11 @@ services:
 
     tui.send(b"\x1b[C");
     tui.wait("nested");
-    tui.send(b"\x1b[C");
+    tui.send(b"\x1b[D");
+    tui.wait("retained-service-log");
+    tui.send(b"\x1b[D");
     tui.wait("detail: a");
-    tui.send(b"\x1b[D");
-    tui.wait("nested");
-    tui.send(b"\x1b[D");
+    tui.send(b"\x1b[C");
     tui.wait("retained-service-log");
     tui.send(b"cv"); // c must leave Logs active so v switches to Detail.
     tui.wait("detail: a");
@@ -626,7 +720,9 @@ services:
     e.until(|| e.json(&["status"])["items"][0]["operation"].is_null());
     e.reload("services:\n  a: {display_name: revised-app, configs: [{id: main, path: revised.ini}]}\n");
     tui.wait("revised-app");
-    tui.send(b"\x1b[D");
+    tui.send(b"\x1b[C");
+    tui.wait("log: svc:a");
+    tui.send(b"\x1b[C");
     tui.wait("preview-only=reloaded");
     tui.send(b"q");
     assert_eq!(tui.finish(), 0);

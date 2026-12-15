@@ -116,16 +116,17 @@ The manager stops foreground services automatically. Naming `db` also stops the 
 
 Run `dw tui` for controls or `dw tui --read-only` to inspect. Press `?` for the full key list or `A` for the client version.
 
-The top row shows shortcuts for the service table. The box below it shows project and session details, how many included services are alive, and the number of active operations. The bottom row follows the current panel as you switch between Logs, Config and Detail.
+The top row shows shortcuts for the service table. The box below it shows project and session details, how many included services are alive, and the number of active operations. The bottom row follows the current panel as you switch between Detail, Logs and Config.
 
 In the demo, the `GROUP` column shows `@backend` for `api` and `worker`, and `-` for `db`. A suffix such as `+1` counts additional groups. Press `Enter` for the full list or press `g` and type `@backend` to filter the table.
 
 | Goal | Keys |
 | --- | --- |
 | Pick services | `↑` / `↓` or `k` / `j` to move, `Space` to mark, `g` to filter |
-| See the rest of a line marked `…` | `w` toggles wrapping. `PgUp` pauses following. Page with `PgUp` / `PgDn`, even within one record. Press `f` to resume. |
-| Find a message | `Tab` cycles log sources. `/` searches full records, including text beyond the right edge. `+` / `-` resize the panel. |
-| Inspect a service | `v` toggles Logs and Detail. `Enter` or `d` opens a detail popup. `←` / `→` also reach Config when the service [declares files](docs/USAGE.md#在-tui-查看服务配置文件). |
+| See the rest of a line marked `…` | `w` toggles wrapping. `PgUp` pauses following. Page with `PgUp` / `PgDn`, even within one record. Press `f` to resume. Use `+` / `-` to resize the panel. |
+| Find text | In Logs or Config, type `/error` and press `Enter`. Use `n` for the next match and `N` for the previous one. `Esc` clears the search. Config searches names in the current directory or text in the open file. |
+| Browse logs | `Tab` cycles sources. Search highlights matching text and keeps all surrounding records visible. Jumping to a match pauses following. Press `Esc` to clear highlights in place or `f` to resume following. |
+| Inspect a service | From Logs, press `←` for Detail or `→` for Config when the service [declares files](docs/USAGE.md#在-tui-查看服务配置文件). `v` toggles Logs and Detail. `Enter` or `d` opens a detail popup. |
 | Manage work | `m` shows available operations, `a` opens maintenance actions, `o` shows results. Review targets before pressing `y`. |
 | Use an interactive tool | `t` starts a declared tool, `T` attaches to one. Press Ctrl-A, then Esc to detach. |
 | Leave and return | `Esc` closes popups. `q` disconnects. Find a retained session with `dw session list` and resume with `dw tui --session <ID>`. |

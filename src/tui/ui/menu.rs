@@ -36,7 +36,9 @@ pub(super) struct TaskForm {
 
 impl Ui {
     pub(super) fn context(&self) -> Value {
-        json!({"selected":self.selected,"marked":self.marked,"panel":self.panel,"log_source_idx":self.log_source_idx,"filter":self.filter,"zoom":self.zoom,"tool_task":self.term_task,"service_query":self.service_query,"service_sort":self.service_sort})
+        // Keep the existing session field so clients can resume earlier log queries.
+        let query = (!self.log_query.is_empty()).then_some(&self.log_query);
+        json!({"selected":self.selected,"marked":self.marked,"panel":self.panel,"log_source_idx":self.log_source_idx,"filter":query,"zoom":self.zoom,"tool_task":self.term_task,"service_query":self.service_query,"service_sort":self.service_sort})
     }
     pub(super) fn restore_context(&mut self) {
         let c = &self.session["context"];
@@ -48,7 +50,7 @@ impl Ui {
             .unwrap_or_default();
         self.panel = serde_json::from_value(c["panel"].clone()).unwrap_or_default();
         self.log_source_idx = c["log_source_idx"].as_u64().unwrap_or(0) as usize;
-        self.filter = c["filter"].as_str().map(String::from);
+        self.log_query = c["filter"].as_str().unwrap_or_default().to_owned();
         self.zoom = c["zoom"].as_u64().unwrap_or(0).min(3) as u8;
         self.term_task = c["tool_task"].as_str().map(String::from);
         self.service_query = c["service_query"].as_str().unwrap_or("").into();

@@ -11,26 +11,18 @@ impl Ui {
                 self.popup_key(k);
                 None
             }
-            Focus::Filter => {
+            Focus::LogSearch => {
                 match k.code {
                     KeyCode::Esc => {
-                        self.filter_input.clear();
-                        self.zoom = 0;
+                        self.log_query.clear();
+                        self.focus = Focus::List;
                     }
+                    KeyCode::Enter => self.focus = Focus::List,
                     KeyCode::Backspace => {
-                        self.filter_input.pop();
+                        self.log_query.pop();
                     }
-                    KeyCode::Char(c) if !c.is_control() => self.filter_input.push(c),
+                    KeyCode::Char(c) if !c.is_control() => self.log_query.push(c),
                     _ => {}
-                }
-                // A new filter changes which records can anchor the current page.
-                let pattern = self.filter_input.trim();
-                if self.filter.as_deref().unwrap_or_default() != pattern {
-                    self.filter = (!pattern.is_empty()).then(|| pattern.to_owned());
-                    self.reset_log_scroll();
-                }
-                if k.code == KeyCode::Enter || k.code == KeyCode::Esc {
-                    self.focus = Focus::List;
                 }
                 None
             }
@@ -117,6 +109,10 @@ impl Ui {
                 }
                 None
             }
+            Focus::List if self.search_input().is_some() => {
+                self.browser_key(k.code, cmd);
+                None
+            }
             Focus::List => {
                 let ids: Vec<String> = self.services().iter().filter_map(|s| s["service_id"].as_str().map(String::from)).collect();
                 let pos = self.selected.as_ref().and_then(|s| ids.iter().position(|x| x == s));
@@ -126,14 +122,11 @@ impl Ui {
                     KeyCode::Char('?') | KeyCode::F(1) => self.open_popup(Focus::Help),
                     KeyCode::Char('A') => self.open_popup(Focus::About),
                     KeyCode::Char('+') | KeyCode::Char('=') => self.zoom = (self.zoom + 1).min(3),
-                    KeyCode::Char('-') => {
-                        self.zoom = self.zoom.saturating_sub(1);
-                        if self.zoom == 0 && self.browser.is_none() {
-                            self.filter_input.clear();
-                        }
-                    }
-                    KeyCode::Left => self.step_toward(Panel::Logs, cmd),
-                    KeyCode::Right => self.step_toward(Panel::Detail, cmd),
+                    KeyCode::Char('-') => self.zoom = self.zoom.saturating_sub(1),
+                    KeyCode::Left if self.browser.is_some() => self.browser = None,
+                    KeyCode::Left => self.panel = Panel::Detail,
+                    KeyCode::Right if self.panel == Panel::Detail => self.panel = Panel::Logs,
+                    KeyCode::Right if self.browser.is_none() => self.open_browser(cmd),
                     code if self.browser.is_some() => self.browser_key(code, cmd),
                     KeyCode::Enter | KeyCode::Char('d') => self.open_popup(Focus::Detail),
                     KeyCode::Char('v') => {
@@ -172,24 +165,32 @@ impl Ui {
                     KeyCode::Char('f') => {
                         self.log_paused = !self.log_paused;
                         if !self.log_paused {
+                            self.log_search.follow();
                             self.reset_log_scroll();
                         }
                     }
                     KeyCode::Char('w') => {
                         self.log_wrap = !self.log_wrap;
                         self.log_row_offset = 0;
+                        self.log_search.reveal = self.log_search.pinned();
                     }
                     KeyCode::Char('C') => self.clear_logs(),
                     KeyCode::PageUp => {
+                        self.log_search.manual_scroll();
                         self.log_paused = true;
                         self.log_row_offset = self.log_row_offset.saturating_add(self.log_page);
                     }
-                    KeyCode::PageDown if self.log_paused => self.log_row_offset = self.log_row_offset.saturating_sub(self.log_page),
+                    KeyCode::PageDown if self.log_paused => {
+                        self.log_search.manual_scroll();
+                        self.log_row_offset = self.log_row_offset.saturating_sub(self.log_page);
+                    }
+                    KeyCode::Char(c @ ('n' | 'N')) if self.panel == Panel::Logs => self.step_log_match(c == 'N'),
                     KeyCode::Char('o') => self.open_popup(Focus::Operations),
                     KeyCode::Char('/') => {
                         self.panel = Panel::Logs;
-                        self.filter_input = self.filter.clone().unwrap_or_default();
-                        self.focus = Focus::Filter;
+                        self.log_query.clear();
+                        self.log_search = Default::default();
+                        self.focus = Focus::LogSearch;
                     }
                     KeyCode::Esc if self.panel == Panel::Detail => {
                         if self.zoom > 0 {
@@ -198,16 +199,8 @@ impl Ui {
                             self.panel = Panel::Logs;
                         }
                     }
-                    KeyCode::Esc => {
-                        // one Esc clears the filter/zoom before anything else
-                        if self.filter.is_some() || self.zoom > 0 {
-                            if self.filter.take().is_some() {
-                                self.reset_log_scroll();
-                            }
-                            self.filter_input.clear();
-                            self.zoom = 0;
-                        }
-                    }
+                    KeyCode::Esc if !self.log_query.is_empty() => self.log_query.clear(),
+                    KeyCode::Esc => self.zoom = 0,
                     KeyCode::Char(c @ ('s' | 'x' | 'r' | 'L')) => {
                         let action = match c {
                             's' => "start",

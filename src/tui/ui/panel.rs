@@ -1,22 +1,12 @@
 //! Log streaming continues while viewing service details or configuration files.
-use super::{Cmd, Panel, Ui};
+use super::{Panel, Ui};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
-use tokio::sync::mpsc::Sender;
 
 impl Ui {
-    pub(super) fn step_toward(&mut self, side: Panel, cmd: &Sender<Cmd>) {
-        // Config sits between the two saved panels. Keep the entry side for Esc and session restore.
-        if self.browser.is_none() && self.panel != side && self.try_open_browser(cmd) {
-            return;
-        }
-        self.browser = None;
-        self.panel = side;
-    }
-
     pub(super) fn panel_block(&self, title: String, width: u16) -> Block<'static> {
         let tab = |active: bool, text: &'static str| {
             if active {
@@ -26,11 +16,14 @@ impl Ui {
             }
         };
         let browsing = self.browser.is_some();
-        let mut tabs = vec![tab(!browsing && self.panel == Panel::Logs, " ← Logs ")];
-        if browsing || self.config_sources().next().is_some() {
-            tabs.push(tab(browsing, " Config "));
+        let has_config = browsing || self.config_sources().next().is_some();
+        let mut tabs = vec![
+            tab(self.panel == Panel::Detail, " ← Detail "),
+            tab(!browsing && self.panel == Panel::Logs, if has_config { " Logs " } else { " Logs → " }),
+        ];
+        if has_config {
+            tabs.push(tab(browsing, " Config → "));
         }
-        tabs.push(tab(!browsing && self.panel == Panel::Detail, " Detail → "));
         let tabs = Line::from(tabs).right_aligned();
         let title = Line::from(title);
         let fits = title.width() + tabs.width() + 4 <= usize::from(width);

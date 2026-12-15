@@ -34,26 +34,30 @@ fn file(generation: u64, text: &str) -> Msg {
 }
 
 #[test]
-fn arrows_step_through_config_in_both_directions_and_c_does_nothing() {
+fn arrows_move_between_detail_logs_and_config_without_wrapping() {
     let (mut u, tx, mut rx) = ui();
     u.apply(Msg::Snapshot(snapshot("rev")), &tx);
-    assert!(render(&mut u).contains("← Logs  Config  Detail →"));
+    let view = render(&mut u);
+    assert!(view.contains("← Detail  Logs  Config →") && view.contains("log: svc:b"));
+    u.on_key(key(KeyCode::Left), &tx);
     u.on_key(key(KeyCode::Left), &tx);
     u.on_key(key(KeyCode::Char('c')), &tx);
+    assert!(render(&mut u).contains("detail: b"));
+    u.on_key(key(KeyCode::Right), &tx);
     assert!(render(&mut u).contains("log: svc:b"));
     assert!(rx.try_recv().is_err());
 
     u.on_key(key(KeyCode::Right), &tx);
     let first = request(&mut rx, "main", "");
+    u.on_key(key(KeyCode::Right), &tx);
     u.on_key(key(KeyCode::Char('c')), &tx);
     assert!(render(&mut u).contains("config: b:main"));
-    u.on_key(key(KeyCode::Right), &tx);
-    u.on_key(key(KeyCode::Right), &tx);
-    u.on_key(key(KeyCode::Char('c')), &tx);
-    assert!(render(&mut u).contains("detail: b"));
+    assert_eq!(u.context()["panel"], "logs");
     assert!(rx.try_recv().is_err());
 
     u.on_key(key(KeyCode::Left), &tx);
+    assert!(render(&mut u).contains("log: svc:b"));
+    u.on_key(key(KeyCode::Right), &tx);
     let second = request(&mut rx, "main", "");
     u.apply(file(first, "stale-preview"), &tx);
     assert!(!render(&mut u).contains("stale-preview"));
@@ -70,7 +74,7 @@ fn config_browser_preserves_service_targets_and_background_logs() {
     let (mut u, tx, mut rx) = ui();
     u.apply(Msg::Snapshot(snapshot("rev")), &tx);
     u.marked.insert("a".into());
-    u.filter = Some("while browsing".into());
+    u.log_query = "while browsing".into();
     u.log_wrap = true;
     let context = u.context();
     u.on_key(key(KeyCode::Right), &tx);
@@ -100,7 +104,7 @@ fn config_browser_preserves_service_targets_and_background_logs() {
         },
         &tx,
     );
-    for c in ['f', 'w', 'C', 's', 'r', 'x', 'L', 'p', 'X', ' ', 'm', '/'] {
+    for c in ['f', 'w', 'C', 's', 'r', 'x', 'L', 'p', 'X', ' ', 'm'] {
         u.on_key(key(KeyCode::Char(c)), &tx);
     }
     assert_eq!(u.context(), context);
@@ -120,6 +124,121 @@ fn config_browser_preserves_service_targets_and_background_logs() {
     assert!(render(&mut u).contains("while browsing"));
     assert!(u.log_wrap);
     assert_eq!(u.targets(), ["a"]);
+}
+
+fn search(u: &mut Ui, tx: &tokio::sync::mpsc::Sender<Cmd>, query: &str) {
+    u.on_key(key(KeyCode::Char('/')), tx);
+    for c in query.chars() {
+        assert_eq!(u.on_key(key(KeyCode::Char(c)), tx), None);
+    }
+    assert_eq!(u.browser.as_ref().unwrap().search_input(), Some(query));
+}
+
+#[test]
+fn directory_search_selects_each_occurrence_without_altering_file_names_or_logs() {
+    let (mut u, tx, mut rx) = ui();
+    u.apply(Msg::Snapshot(snapshot("rev")), &tx);
+    u.log_query = "log text".into();
+    let context = u.context();
+    u.on_key(key(KeyCode::Right), &tx);
+    let generation = request(&mut rx, "main", "");
+    search(&mut u, &tx, "qA?+");
+    u.apply(
+        Msg::ConfigFile {
+            generation,
+            result: Ok(json!({"kind":"directory", "entries":[
+                {"directory":true, "name":"other"},
+                {"directory":true, "name":"Qa?+QA?+"},
+                {"directory":false, "name":"qa?+.ini"}
+            ]})),
+        },
+        &tx,
+    );
+    let screen = render(&mut u);
+    assert!(screen.contains("[1/3]") && screen.contains("▶ Qa?+QA?+/"));
+    u.on_key(key(KeyCode::Char('x')), &tx);
+    assert!(render(&mut u).contains("no matches"));
+    u.on_key(key(KeyCode::Backspace), &tx);
+    u.on_key(key(KeyCode::Enter), &tx);
+    assert!(u.browser.as_ref().unwrap().search_input().is_none());
+    for (c, count, selected) in [
+        ('n', "[2/3]", "▶ Qa?+QA?+/"),
+        ('n', "[3/3]", "▶ qa?+.ini"),
+        ('n', "[1/3]", "▶ Qa?+QA?+/"),
+        ('N', "[3/3]", "▶ qa?+.ini"),
+    ] {
+        u.on_key(key(KeyCode::Char(c)), &tx);
+        let screen = render(&mut u);
+        assert!(screen.contains(count) && screen.contains(selected));
+    }
+    assert_eq!(u.context(), context);
+    u.on_key(key(KeyCode::Enter), &tx);
+    let generation = request(&mut rx, "main", "qa?+.ini");
+    assert!(!u.browser.as_ref().unwrap().has_search());
+    u.apply(file(generation, "inside"), &tx);
+    search(&mut u, &tx, "inside");
+    u.on_key(key(KeyCode::Enter), &tx);
+    u.on_key(key(KeyCode::Char('R')), &tx);
+    request(&mut rx, "main", "qa?+.ini");
+    assert!(!u.browser.as_ref().unwrap().has_search());
+    search(&mut u, &tx, "loading");
+    u.on_key(key(KeyCode::Enter), &tx);
+    u.on_key(key(KeyCode::Tab), &tx);
+    let generation = request(&mut rx, "extra", "");
+    assert!(!u.browser.as_ref().unwrap().has_search());
+    let name = format!("{}e\u{301}.ini", "x".repeat(150));
+    u.apply(
+        Msg::ConfigFile {
+            generation,
+            result: Ok(json!({"kind":"directory", "entries":[{"directory":false, "name":name}]})),
+        },
+        &tx,
+    );
+    search(&mut u, &tx, "\u{301}");
+    assert!(render(&mut u).contains("▶…e\u{301}.ini"));
+    assert_eq!(u.context(), context);
+}
+
+#[test]
+fn file_search_reveals_and_highlights_matches_across_wrapped_rows_and_resizes() {
+    use ratatui::style::Color;
+    let (mut u, tx, mut rx) = ui();
+    u.apply(Msg::Snapshot(snapshot("rev")), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
+    let generation = request(&mut rx, "main", "");
+    // At width 30 the border and two-digit line numbers leave 24 cells for text.
+    let text = format!("{}{}AbCd aBcD\n{}ABCD", "x\n".repeat(40), "文".repeat(11), "文".repeat(500));
+    u.apply(file(generation, &text), &tx);
+    search(&mut u, &tx, "abcd");
+    u.on_key(key(KeyCode::Enter), &tx);
+    let highlighted = |u: &mut Ui, w, h, color| -> String {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|f| u.draw_panel(f, f.area())).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .filter(|c| c.bg == color)
+            .map(|c| c.symbol())
+            .collect()
+    };
+    assert_eq!(highlighted(&mut u, 30, 12, Color::LightYellow), "AbCd");
+    assert_eq!(highlighted(&mut u, 30, 12, Color::Blue), "aBcD");
+    u.on_key(key(KeyCode::Char('N')), &tx);
+    for (w, h) in [(30, 12), (60, 7), (20, 20)] {
+        assert_eq!(highlighted(&mut u, w, h, Color::LightYellow), "ABCD");
+    }
+    u.on_key(key(KeyCode::Char('n')), &tx);
+    assert_eq!(highlighted(&mut u, 20, 20, Color::LightYellow), "AbCd");
+    u.on_key(key(KeyCode::Esc), &tx);
+    assert!(!u.browser.as_ref().unwrap().has_search());
+    assert!(highlighted(&mut u, 20, 20, Color::LightYellow).is_empty());
+    search(&mut u, &tx, "other");
+    u.on_key(key(KeyCode::Esc), &tx);
+    assert!(!u.browser.as_ref().unwrap().has_search());
+    u.on_key(key(KeyCode::Esc), &tx);
+    assert!(u.browser.is_none());
 }
 
 #[test]
@@ -157,10 +276,11 @@ fn config_browser_discards_stale_replies_and_clears_content_on_reload_or_disconn
     u.apply(Msg::Disconnected("lost".into()), &tx);
     assert!(!render(&mut u).contains("temporary"));
     u.on_key(key(KeyCode::Right), &tx);
-    assert!(render(&mut u).contains("detail: b"));
+    assert!(render(&mut u).contains("← Detail  Logs →"));
+    assert_eq!(u.panel, Panel::Logs);
     assert!(rx.try_recv().is_err());
     u.apply(Msg::Snapshot(snapshot("rev")), &tx);
-    u.on_key(key(KeyCode::Left), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
     let generation = request(&mut rx, "main", "");
     u.apply(Msg::Snapshot(snapshot("next")), &tx);
     u.apply(file(generation, "late-preview"), &tx);

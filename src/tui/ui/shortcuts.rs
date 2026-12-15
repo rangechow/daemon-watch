@@ -26,9 +26,18 @@ fn hints(label: &'static str, width: u16, keys: &[Hint]) -> Line<'static> {
 }
 
 impl Ui {
+    pub(super) fn search_input(&self) -> Option<&str> {
+        match self.focus {
+            Focus::LogSearch => Some(&self.log_query),
+            Focus::List => self.browser.as_ref()?.search_input(),
+            _ => None,
+        }
+    }
+
     pub(super) fn service_hints(&self, width: u16) -> Line<'static> {
         let keys: &[Hint] = match self.focus {
             Focus::ServiceFilter => &[("Enter", "apply"), ("Esc", "clear"), ("Backspace", "erase")],
+            Focus::List if self.browser.as_ref().is_some_and(|b| b.has_search()) => &[],
             Focus::List if self.browser.is_some() => &[("Esc", "return to services")],
             Focus::List => &[
                 ("↑↓", "select"),
@@ -61,6 +70,7 @@ impl Ui {
 
     pub(super) fn global_hints(&self, width: u16) -> Line<'static> {
         let keys: &[Hint] = match self.focus {
+            Focus::List if self.search_input().is_some() => &[],
             Focus::List if self.browser.is_some() => &[("?", "help"), ("q", "detach"), ("A", "About")],
             Focus::List => &[("?", "help"), ("q", "detach"), ("A", "About"), ("Q", "end session")],
             _ => &[],
@@ -69,6 +79,15 @@ impl Ui {
     }
 
     pub(super) fn panel_hints(&self, width: u16) -> Line<'static> {
+        if let Some(query) = self.search_input() {
+            let mut line = Line::from(Span::raw(format!(" /{query} ")).black().on_light_yellow());
+            if line.width() >= usize::from(width) {
+                return line.right_aligned();
+            }
+            let keys = &[("Enter", "apply"), ("Esc", "clear"), ("Backspace", "erase")];
+            line.spans.extend(hints("", width - line.width() as u16, keys).spans);
+            return line;
+        }
         match self.focus {
             Focus::Tool => return " Ctrl-A Esc: back to dw │ Ctrl-A Ctrl-A: send Ctrl-A │ keys go to the tool".into(),
             Focus::About => return " Esc close │ ↑↓/PgUp/PgDn scroll │ Home/End │ ? help".into(),
@@ -76,8 +95,7 @@ impl Ui {
             Focus::Confirm => return " y confirm │ other key cancels".into(),
             Focus::Menu => return " ↑↓ select │ Enter choose │ Esc back".into(),
             Focus::TaskForm => return " Tab field │ Enter next/preview │ Esc cancel".into(),
-            Focus::Filter => return hints(" Logs ", width, &[("Enter", "apply"), ("Esc", "clear"), ("Backspace", "erase")]),
-            Focus::ServiceFilter => return Line::default(),
+            Focus::LogSearch | Focus::ServiceFilter => return Line::default(),
             Focus::List => {}
         }
         if let Some(browser) = &self.browser {
@@ -86,14 +104,30 @@ impl Ui {
             } else {
                 ("scroll", ("PgUp/PgDn", "page"))
             };
+            if browser.has_search() {
+                return hints(
+                    " Config ",
+                    width,
+                    &[
+                        ("n/N", "next/prev"),
+                        ("Esc", "clear"),
+                        ("/", "find"),
+                        action,
+                        ("↑↓", motion),
+                        ("R", "refresh"),
+                        ("Tab", "source"),
+                    ],
+                );
+            }
             return hints(
                 " Config ",
                 width,
                 &[
-                    ("←→", "panel"),
+                    ("←", "logs"),
                     ("Esc", "back"),
                     ("↑↓", motion),
                     action,
+                    ("/", "find"),
                     ("Tab", "source"),
                     ("R", "refresh"),
                     ("⌫", "up"),
@@ -107,7 +141,7 @@ impl Ui {
                 " Detail ",
                 width,
                 &[
-                    ("←→", "panel"),
+                    ("→", "logs"),
                     ("PgUp/PgDn", "scroll"),
                     ("Home/End", "jump"),
                     ("+/-", "zoom"),
@@ -116,15 +150,35 @@ impl Ui {
                 ],
             );
         }
+        if !self.log_query.is_empty() {
+            return hints(
+                " Logs ",
+                width,
+                &[
+                    ("n/N", "next/prev"),
+                    ("Esc", "clear"),
+                    ("/", "find"),
+                    ("f", if self.log_paused { "follow" } else { "pause" }),
+                    ("w", if self.log_wrap { "unwrap" } else { "wrap" }),
+                    ("Tab", "source"),
+                    ("+/-", "zoom"),
+                    ("PgUp/PgDn", "page"),
+                ],
+            );
+        }
         hints(
             " Logs ",
             width,
             &[
-                ("←→", "panel"),
+                if self.config_sources().next().is_some() {
+                    ("←→", "panel")
+                } else {
+                    ("←", "detail")
+                },
                 ("Tab", "source"),
                 ("w", if self.log_wrap { "unwrap" } else { "wrap" }),
                 ("f", if self.log_paused { "follow" } else { "pause" }),
-                ("/", "filter"),
+                ("/", "find"),
                 ("+/-", "zoom"),
                 ("PgUp/PgDn", "page"),
                 ("C", "clear"),

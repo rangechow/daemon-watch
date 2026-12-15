@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use super::browser::Browser;
 use super::groups::GroupLabels;
+use super::log_search::LogSearch;
 use super::menu::{MenuItem, TaskForm};
 
 type Confirmation = (String, Vec<String>, BTreeMap<String, String>, Value);
@@ -31,8 +32,8 @@ pub(super) enum Focus {
     About,
     Detail,
     Operations,
-    /// Typing a log filter (`/`); the pattern applies to incoming and stored lines.
-    Filter,
+    /// Typing a literal query in the log pane.
+    LogSearch,
     ServiceFilter,
     /// Choosing a running tool task to attach (`T`).
     Menu,
@@ -55,9 +56,11 @@ pub(super) struct Ui {
     pub(super) log_source_idx: usize,
     pub(super) log_generation: u64,
     pub(super) log_lines: VecDeque<Line<'static>>,
+    pub(super) log_query: String,
+    pub(super) log_search: LogSearch,
     pub(super) log_paused: bool,
     pub(super) log_wrap: bool,
-    /// Complete records newer than the bottom of the paused view, including filtered records.
+    /// Complete records newer than the bottom of the paused view.
     pub(super) log_scroll: usize,
     /// Rows hidden at the end of the bottom record. A negative move reveals newer records.
     pub(super) log_row_offset: isize,
@@ -81,9 +84,6 @@ pub(super) struct Ui {
     pub(super) input_seq: u64,
     pub(super) table_state: TableState,
     pub(super) popup_scroll: u16,
-    /// Case-insensitive substring filter applied to log lines (`None` = show everything).
-    pub(super) filter: Option<String>,
-    pub(super) filter_input: String,
     /// Reduce the service table height; 3 shows only the active lower pane.
     pub(super) zoom: u8,
     pub(super) menu: Vec<MenuItem>,
@@ -127,6 +127,8 @@ impl Ui {
             log_source_idx: 0,
             log_generation: 0,
             log_lines: VecDeque::new(),
+            log_query: String::new(),
+            log_search: LogSearch::default(),
             log_paused: false,
             log_wrap: false,
             log_scroll: 0,
@@ -148,8 +150,6 @@ impl Ui {
             input_seq: 0,
             table_state: TableState::default(),
             popup_scroll: 0,
-            filter: None,
-            filter_input: String::new(),
             zoom: 0,
             menu: vec![],
             menu_index: 0,

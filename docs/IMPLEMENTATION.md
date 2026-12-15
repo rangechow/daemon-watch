@@ -1,6 +1,6 @@
 # dw implementation status
 
-This map covers **dw 2.0.0** and the [PRD](PRD.md).
+This map covers **dw 2.1.2** and the [PRD](PRD.md).
 The per-scenario evidence and remaining environment-specific checks are recorded in
 [PRD acceptance](PRD-ACCEPTANCE.md). Test names below describe coverage, not an assertion
 that every platform or every clause of a scenario has passed.
@@ -124,7 +124,8 @@ fresh snapshot, and initial attachment uses the actual terminal size.
 Press `A` to open **About dw**. The popup shows the client build and repository URL
 from Cargo metadata. Its keyboard focus keeps service shortcuts inactive until it closes.
 
-Use `←` and `→` to move between Logs, Config and Detail. Config is available while
+New sessions open on Logs, with Detail on the left and Config on the right.
+Use `←` and `→` to move one panel at a time. Config is available while
 connected if the service has [declared config sources](USAGE.md#在-tui-查看服务配置文件).
 `api/config_files.rs` checks the peer and configuration revision. `api/config_reader.rs`
 opens each path component relative to the preceding directory descriptor. The TUI
@@ -134,6 +135,15 @@ discards late replies and keeps file names and contents out of session context.
 client's local time zone. JSON and disk records retain Unix milliseconds. The Logs
 panel marks clipped lines with `…` and pages by screen rows. While paused it tracks
 the bottom record and the row within it so new arrivals leave the view in place.
+
+Logs and Config share a case-insensitive literal matcher in `tui/ui/search.rs`.
+The UI highlights original UTF-8 byte ranges on grapheme boundaries. Logs cache one
+match count per retained record and adjust the selected occurrence on eviction.
+The viewport always uses the full record sequence. A jump centers the matching
+screen row where possible, then keeps the page stable until scrolling resumes.
+The session's legacy `filter` field holds the log search query.
+Config searches the displayed names or the current file preview locally. Its query
+is discarded with the page and excluded from the session.
 
 The TUI inbox coalesces snapshots, preserves ordered replies and terminal frames, and
 reports evicted log ranges. Each render pass handles up to 32 ordered events and 128 log

@@ -28,13 +28,13 @@ impl Ui {
             .filter(|(t, _)| t.elapsed() < Duration::from_secs(6))
             .map(|(_, n)| n.as_str());
         // Modal dialogs can cover the global box. Keep their validation errors visible.
-        let header_notice = rows[0].height > 2 && matches!(self.focus, Focus::List | Focus::Filter | Focus::ServiceFilter);
+        let header_notice = rows[0].height > 2 && matches!(self.focus, Focus::List | Focus::LogSearch | Focus::ServiceFilter);
         self.draw_header(f, rows[0], notice.filter(|_| header_notice));
         let foot = match notice {
-            Some(message) if !header_notice => Line::from(message).yellow(),
+            Some(message) if !header_notice && self.search_input().is_none() => Line::from(message).yellow(),
             _ => self.panel_hints(area.width),
         };
-        f.render_widget(Paragraph::new(foot).style(Style::default().fg(Color::White).bg(Color::DarkGray)), rows[2]);
+        f.render_widget(foot.style(Style::default().fg(Color::White).bg(Color::DarkGray)), rows[2]);
         if self.focus == Focus::Tool {
             self.draw_tool(f, rows[1]);
         } else {
@@ -155,10 +155,10 @@ impl Ui {
                 r,
             );
         }
-        if matches!(self.focus, Focus::Filter | Focus::ServiceFilter) {
+        if self.focus == Focus::ServiceFilter {
             let r = Rect {
                 x: area.x + 1,
-                y: if self.focus == Focus::ServiceFilter && self.zoom < 3 && !rows[1].is_empty() {
+                y: if self.zoom < 3 && !rows[1].is_empty() {
                     rows[1].y
                 } else {
                     area.y + area.height.saturating_sub(3)
@@ -166,14 +166,9 @@ impl Ui {
                 width: area.width.saturating_sub(2),
                 height: 1,
             };
+            let prompt = if r.width < 54 { "filter" } else { "services (@group, tag, name, state)" };
             f.render_widget(
-                Paragraph::new(if self.focus == Focus::ServiceFilter {
-                    let prompt = if r.width < 54 { "filter" } else { "services (@group, tag, name, state)" };
-                    format!("{prompt}: {}", self.service_query)
-                } else {
-                    format!("/{}", self.filter_input)
-                })
-                .style(Style::default().fg(Color::Black).bg(Color::Yellow)),
+                Paragraph::new(format!("{prompt}: {}", self.service_query)).style(Style::default().fg(Color::Black).bg(Color::Yellow)),
                 r,
             );
         }

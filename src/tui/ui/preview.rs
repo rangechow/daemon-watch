@@ -1,4 +1,5 @@
 //! Render a bounded text preview with line numbers and display-width-aware wrapping.
+use super::search::highlight;
 use super::wrapping::wrap_ranges;
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -29,6 +30,8 @@ pub(super) struct Preview {
     text: String,
     digits: usize,
     width: usize,
+    height: u16,
+    reveal: bool,
     // Byte ranges avoid allocating a String per row or wrapping the entire file on each redraw.
     rows: Vec<(Option<usize>, Range<usize>)>,
 }
@@ -46,8 +49,18 @@ impl Preview {
             text,
             digits: count.to_string().len(),
             width: 0,
+            height: 0,
+            reveal: false,
             rows: Vec::new(),
         }
+    }
+
+    pub(super) fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub(super) fn reveal_match(&mut self) {
+        self.reveal = true;
     }
 
     fn wrap(&mut self, width: usize) {
@@ -71,25 +84,33 @@ impl Preview {
         }
     }
 
-    pub(super) fn draw(&mut self, f: &mut Frame, area: Rect, scroll: &mut usize) {
+    pub(super) fn draw(&mut self, f: &mut Frame, area: Rect, scroll: &mut usize, matches: &[Range<usize>], active: Option<&Range<usize>>) {
         if self.text.is_empty() {
             f.render_widget(Line::from("(empty file)"), area);
             return;
         }
         let numbers = usize::from(area.width) > self.digits + 4;
         let width = area.width as usize - if numbers { self.digits + 2 } else { 0 };
+        let resized = self.width != width || self.height != area.height;
+        self.height = area.height;
         self.wrap(width);
+        // Resolve byte offsets against the current wrap, including after a zoom or resize.
+        if (self.reveal || resized)
+            && let Some(hit) = active
+        {
+            let row = self.rows.partition_point(|(_, range)| range.end <= hit.start);
+            *scroll = row.saturating_sub(usize::from(area.height) / 2);
+        }
+        self.reveal = false;
         *scroll = (*scroll).min(self.rows.len().saturating_sub(area.height as usize));
         for (offset, (number, range)) in self.rows.iter().skip(*scroll).take(area.height as usize).enumerate() {
-            let value = Span::raw(&self.text[range.clone()]);
-            let line = if numbers {
+            let mut line = highlight(&self.text[range.clone()], range.start, matches, active, Style::default());
+            if numbers {
                 let number = number.map(|n| n.to_string()).unwrap_or_default();
-                Line::from(vec![Span::styled(format!("{number:>width$}  ", width = self.digits), Color::DarkGray), value])
-            } else {
-                Line::from(value)
-            };
+                line.insert(0, Span::styled(format!("{number:>width$}  ", width = self.digits), Color::DarkGray));
+            }
             f.render_widget(
-                line,
+                Line::from(line),
                 Rect {
                     y: area.y + offset as u16,
                     height: 1,

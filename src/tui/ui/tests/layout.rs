@@ -52,7 +52,7 @@ fn global_header_uses_all_included_services_and_keeps_notices_off_the_panel_keys
     assert!(rows[3].contains("fs-0123456789abcdef0123") && rows[3].contains("idle") && rows[3].contains("lifetime"));
     assert!(rows[4].starts_with('└') && rows[4].contains("? help") && rows[4].contains("Q end session") && rows[4].ends_with('┘'));
     assert!(rows[5].contains("services (1/3)"));
-    assert!(rows[23].contains("Tab source") && rows[23].contains("/ filter") && !rows[23].contains("select"));
+    assert!(rows[23].contains("Tab source") && rows[23].contains("/ find") && !rows[23].contains("select"));
     u.notice("restart: success".into());
     let updated = lines(&frame(&mut u, 80, 24));
     assert!(updated[4].contains("restart: success"));
@@ -97,17 +97,53 @@ fn bottom_keys_follow_log_controls_config_directory_preview_and_detail() {
         .apply(Ok(json!({"kind":"directory","entries":[{"name":"a","directory":false}]})));
     let directory = lines(&frame(&mut u, 80, 24));
     assert!(directory[0].contains("Esc return to services") && !directory[0].contains("Enter detail"));
-    assert!(directory[23].contains("↑↓ move") && directory[23].contains("Enter open") && directory[23].contains("R refresh"));
+    assert!(
+        directory[23].contains("← logs") && directory[23].contains("↑↓ move") && directory[23].contains("Enter open") && directory[23].contains("R refresh")
+    );
     u.browser.as_mut().unwrap().apply(Ok(json!({"kind":"file","text":"contents"})));
     let preview = lines(&frame(&mut u, 80, 24));
     assert!(preview[23].contains("↑↓ scroll") && !preview[23].contains("Enter open"));
-    u.on_key(key(KeyCode::Right), &tx);
+    u.on_key(key(KeyCode::Left), &tx);
+    assert_eq!(lines(&frame(&mut u, 132, 36))[35], logs[35]);
+    u.on_key(key(KeyCode::Left), &tx);
     let detail = lines(&frame(&mut u, 132, 36));
+    assert!(detail[35].contains("→ logs"));
     assert_eq!(logs[0], detail[0]);
     assert!(detail[35].contains("PgUp/PgDn scroll") && !detail[35].contains("Tab source") && !detail[35].contains("Enter detail"));
     u.focus = Focus::Tool;
     let tool = lines(&frame(&mut u, 80, 24));
     assert!(tool[2].contains("tool") && tool[23].contains("Ctrl-A Esc") && !tool[0].contains("↑↓ select"));
+}
+
+#[test]
+fn search_prompt_owns_the_footer_and_search_keys_are_local_to_the_panel() {
+    let (mut u, tx, mut rx) = ui();
+    u.log_lines.push_back("first search".into());
+    u.log_lines.push_back("second search".into());
+    u.snap["items"][0]["config_sources"] = json!(["main"]);
+    for pattern in ["first", "second"] {
+        for c in format!("/{pattern}").chars() {
+            u.on_key(key(KeyCode::Char(c)), &tx);
+        }
+        let rows = lines(&frame(&mut u, 80, 24));
+        assert!(rows[23].contains(&format!("/{pattern}")) && rows[23].contains("Enter apply"));
+        u.on_key(key(KeyCode::Enter), &tx);
+        assert!(lines(&frame(&mut u, 80, 24))[23].contains("n/N next/prev"));
+        assert_eq!(u.log_query, pattern);
+    }
+    u.on_key(key(KeyCode::Right), &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Browse { .. })));
+    u.browser.as_mut().unwrap().apply(Ok(json!({"kind":"file","text":"qQ?+rnNA"})));
+    for c in "/qQ?+rnNA".chars() {
+        assert_eq!(u.on_key(key(KeyCode::Char(c)), &tx), None);
+    }
+    let rows = lines(&frame(&mut u, 80, 24));
+    assert!(rows[23].contains("/qQ?+rnNA") && !rows[4].contains("q detach"));
+    assert!(!u.context().to_string().contains("qQ?+rnNA"));
+    u.on_key(key(KeyCode::Enter), &tx);
+    assert!(lines(&frame(&mut u, 80, 24))[23].contains("n/N next/prev"));
+    assert_eq!(u.log_query, "second");
+    assert!(rx.try_recv().is_err());
 }
 
 #[test]
@@ -423,13 +459,15 @@ fn narrow_and_tiny_terminals_can_render_both_empty_and_populated_views() {
 fn lower_panel_switches_without_stealing_selection_or_losing_logs() {
     let (mut u, tx, mut rx) = ui();
     populated(&mut u);
-    u.filter = Some("business".into());
+    u.log_query = "business".into();
     u.log_wrap = true;
     u.log_paused = true;
     u.marked.insert("b".into());
     let log = render(&mut u);
-    assert!(log.contains("← Logs  Detail →") && log.contains("business-log-message"));
+    assert!(log.contains("← Detail  Logs →") && log.contains("business-log-message"));
     u.on_key(key(KeyCode::Right), &tx);
+    assert_eq!(u.panel, Panel::Logs);
+    u.on_key(key(KeyCode::Left), &tx);
     let detail = render(&mut u);
     assert_eq!(u.focus, Focus::List);
     assert!(detail.contains("NAME") && detail.contains("detail: b") && detail.contains("pid 4242"));
@@ -446,7 +484,7 @@ fn lower_panel_switches_without_stealing_selection_or_losing_logs() {
     }
     assert_eq!(u.log_scroll, 1);
     assert!(u.log_wrap && u.log_paused);
-    u.on_key(key(KeyCode::Left), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
     assert!(render(&mut u).contains("business-log-message"));
     u.on_key(key(KeyCode::Char('f')), &tx);
     assert!(render(&mut u).contains("business-log-arrived-during-detail"));
@@ -486,7 +524,7 @@ fn about_popup_blocks_commands_and_preserves_the_session_context() {
     populated(&mut u);
     u.marked.insert("a".into());
     u.log_source_idx = 1;
-    u.filter = Some("business".into());
+    u.log_query = "business".into();
     let context = u.context();
     for exit in [KeyCode::Esc, KeyCode::Enter, KeyCode::Char('q'), KeyCode::Char('A')] {
         u.on_key(key(KeyCode::Char('A')), &tx);
@@ -507,8 +545,7 @@ fn about_popup_blocks_commands_and_preserves_the_session_context() {
 fn about_scrolls_independently_over_the_config_browser() {
     let (mut u, tx, mut rx) = ui();
     u.snap["items"][0]["config_sources"] = json!(["main"]);
-    u.on_key(key(KeyCode::Char('v')), &tx);
-    u.on_key(key(KeyCode::Left), &tx);
+    u.on_key(key(KeyCode::Right), &tx);
     assert!(matches!(rx.try_recv().unwrap(), Cmd::Browse { .. }));
     u.on_key(key(KeyCode::Char('A')), &tx);
     assert_eq!(u.focus, Focus::About);
@@ -528,7 +565,7 @@ fn about_scrolls_independently_over_the_config_browser() {
     assert_eq!(u.focus, Focus::List);
     assert!(render(&mut u).contains("config: b:main"));
     u.on_key(key(KeyCode::Esc), &tx);
-    assert!(render(&mut u).contains("detail: b"));
+    assert!(render(&mut u).contains("log: svc:b"));
     assert!(rx.try_recv().is_err());
 }
 
@@ -537,7 +574,7 @@ fn detail_scroll_is_independent_clamped_and_reset_on_navigation() {
     let (mut u, tx, _) = ui();
     u.snap["items"][0]["blockers"] = json!((0..36).map(|i| format!("reason-{i:02}")).collect::<Vec<_>>());
     u.log_scroll = 4;
-    u.on_key(key(KeyCode::Right), &tx);
+    u.on_key(key(KeyCode::Left), &tx);
     frame(&mut u, 48, 14);
     u.on_key(key(KeyCode::PageDown), &tx);
     assert!(u.detail_scroll > 0 && !u.log_paused);
@@ -588,7 +625,7 @@ fn priority_sort_follows_liveness_not_intent_and_keeps_batch_order() {
         assert_eq!(ids(&u), ["api", "web", "agent", "offline", "offline-agent"]);
         assert_eq!(u.targets(), ["offline", "agent", "web"]);
     }
-    u.on_key(key(KeyCode::Right), &tx);
+    u.on_key(key(KeyCode::Left), &tx);
     snapshot["items"][2]["observed_liveness"] = json!("absent");
     u.apply(Msg::Snapshot(snapshot), &tx);
     let rows = lines(&frame(&mut u, 132, 36));
