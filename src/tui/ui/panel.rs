@@ -18,8 +18,8 @@ impl Ui {
         let browsing = self.browser.is_some();
         let has_config = browsing || self.config_sources().next().is_some();
         let mut tabs = vec![
-            tab(self.panel == Panel::Detail, " ← Detail "),
-            tab(!browsing && self.panel == Panel::Logs, if has_config { " Logs " } else { " Logs → " }),
+            tab(self.panel == Panel::Logs, " ← Logs "),
+            tab(!browsing && self.panel == Panel::Detail, if has_config { " Detail " } else { " Detail → " }),
         ];
         if has_config {
             tabs.push(tab(browsing, " Config → "));

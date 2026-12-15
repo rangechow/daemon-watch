@@ -123,18 +123,11 @@ impl Ui {
                     KeyCode::Char('A') => self.open_popup(Focus::About),
                     KeyCode::Char('+') | KeyCode::Char('=') => self.zoom = (self.zoom + 1).min(3),
                     KeyCode::Char('-') => self.zoom = self.zoom.saturating_sub(1),
+                    code if self.browser.as_ref().is_some_and(|b| b.in_list()) => self.browser_key(code, cmd),
                     KeyCode::Left if self.browser.is_some() => self.browser = None,
-                    KeyCode::Left => self.panel = Panel::Detail,
-                    KeyCode::Right if self.panel == Panel::Detail => self.panel = Panel::Logs,
+                    KeyCode::Left => self.panel = Panel::Logs,
+                    KeyCode::Right if self.panel == Panel::Logs => self.panel = Panel::Detail,
                     KeyCode::Right if self.browser.is_none() => self.open_browser(cmd),
-                    code if self.browser.is_some() => self.browser_key(code, cmd),
-                    KeyCode::Enter | KeyCode::Char('d') => self.open_popup(Focus::Detail),
-                    KeyCode::Char('v') => {
-                        self.panel = match self.panel {
-                            Panel::Logs => Panel::Detail,
-                            Panel::Detail => Panel::Logs,
-                        }
-                    }
                     KeyCode::Down | KeyCode::Char('j') | KeyCode::Up | KeyCode::Char('k') => {
                         let next = match k.code {
                             KeyCode::Down | KeyCode::Char('j') => pos.map(|p| (p + 1).min(ids.len().saturating_sub(1))),
@@ -146,6 +139,18 @@ impl Ui {
                             self.selected = selected;
                             self.log_source_idx = 0;
                             self.detail_scroll = 0;
+                            if self.browser.is_some() {
+                                self.open_browser(cmd);
+                            }
+                        }
+                    }
+                    code if self.browser.is_some() => self.browser_key(code, cmd),
+                    KeyCode::Char('l') if self.panel == Panel::Logs => self.open_log_sources(),
+                    KeyCode::Enter | KeyCode::Char('d') => self.open_popup(Focus::Detail),
+                    KeyCode::Char('v') => {
+                        self.panel = match self.panel {
+                            Panel::Logs => Panel::Detail,
+                            Panel::Detail => Panel::Logs,
                         }
                     }
                     KeyCode::Char(' ') => {

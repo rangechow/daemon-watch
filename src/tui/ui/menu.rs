@@ -1,4 +1,4 @@
-//! Declared command menus and maintenance forms. Selection freezes targets before preview.
+//! Log source and command menus, plus maintenance forms.
 use super::{Cmd, Focus, Ui};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use serde_json::{Value, json};
@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 type Sender = tokio::sync::mpsc::Sender<Cmd>;
 #[derive(Clone)]
 pub(super) enum Choice {
+    LogSource { service: Option<String>, source: String },
     Service(String),
     Recovery(String),
     Task(String),
@@ -91,6 +92,27 @@ impl Ui {
         }
         None
     }
+    pub(super) fn open_log_sources(&mut self) {
+        let sources = self.sources();
+        // Tab and restored sessions can hold an index beyond the end of the list.
+        self.menu_index = self.log_source_idx % sources.len();
+        self.menu = sources
+            .into_iter()
+            .map(|source| MenuItem {
+                label: crate::cli::escape_ctrl(&source),
+                disabled: None,
+                choice: Choice::LogSource {
+                    service: self.selected.clone(),
+                    source,
+                },
+            })
+            .collect();
+        self.menu_title = "Log sources".into();
+        self.focus = Focus::Menu;
+    }
+    pub(super) fn is_log_source_menu(&self) -> bool {
+        self.focus == Focus::Menu && self.menu.first().is_some_and(|item| matches!(item.choice, Choice::LogSource { .. }))
+    }
     pub(super) fn open_menu(&mut self, kind: &str) {
         let mut items = vec![];
         if kind == "operations" {
@@ -162,6 +184,9 @@ impl Ui {
     pub(super) fn menu_key(&mut self, k: KeyEvent, cmd: &Sender) {
         match k.code {
             KeyCode::Esc => self.focus = Focus::List,
+            KeyCode::Char('l') if self.is_log_source_menu() => self.focus = Focus::List,
+            KeyCode::Home if self.is_log_source_menu() => self.menu_index = 0,
+            KeyCode::End if self.is_log_source_menu() => self.menu_index = self.menu.len() - 1,
             KeyCode::Down | KeyCode::Char('j') => self.menu_index = (self.menu_index + 1) % self.menu.len().max(1),
             KeyCode::Up | KeyCode::Char('k') => self.menu_index = (self.menu_index + self.menu.len().max(1) - 1) % self.menu.len().max(1),
             KeyCode::Enter => {
@@ -172,6 +197,16 @@ impl Ui {
                     }
                     self.focus = Focus::List;
                     match item.choice {
+                        Choice::LogSource { service, source } => {
+                            // A snapshot can reorder or remove sources while the menu is open.
+                            if self.selected == service
+                                && let Some(index) = self.sources().iter().position(|id| id == &source)
+                            {
+                                self.log_source_idx = index;
+                            } else {
+                                self.notice("Log source no longer available. Press l to reopen the list.".into());
+                            }
+                        }
                         Choice::Service(action) => self.preview(action, self.targets(), BTreeMap::new(), cmd),
                         Choice::Recovery(verb) => {
                             self.post(cmd, Cmd::Recovery { verb, targets: self.targets() });

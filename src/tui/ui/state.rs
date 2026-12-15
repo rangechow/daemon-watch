@@ -18,8 +18,8 @@ type Confirmation = (String, Vec<String>, BTreeMap<String, String>, Value);
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Panel {
-    #[default]
     Logs,
+    #[default]
     Detail,
 }
 
@@ -367,13 +367,7 @@ impl Ui {
                 });
             }
             Msg::Config(v) => self.config = v,
-            Msg::ConfigFile { generation, result } => {
-                if generation == self.browse_generation
-                    && let Some(browser) = &mut self.browser
-                {
-                    browser.apply(result);
-                }
-            }
+            Msg::ConfigFile { generation, result } => self.apply_config_file(generation, result, cmd),
             Msg::Session(v) => {
                 // A concurrent poll may arrive before an acknowledged activity response.
                 if v["last_activity_ms"].as_i64().unwrap_or(0) >= self.session["last_activity_ms"].as_i64().unwrap_or(0) {

@@ -39,6 +39,7 @@ fn group_column_shows_memberships_beside_the_service_name() {
     let narrow = lines(&frame(&mut u, 30, 16));
     assert!(narrow.iter().any(|r| r.contains("selected: worker │ @backend")));
     assert!(!narrow.iter().any(|r| r.contains("GROUP")));
+    u.on_key(key(KeyCode::Left), &tx);
     u.on_key(key(KeyCode::Enter), &tx);
     assert!(render(&mut u).contains("groups: @backend"));
 }
@@ -81,7 +82,6 @@ fn membership_refresh_respects_explicit_all_and_ignores_automatic_selectors() {
     let rows = lines(&frame(&mut u, 80, 24));
     assert!(rows.iter().any(|r| r.contains('●') && r.contains("@a-long…")));
     assert!(!rows.iter().any(|r| r.contains("@all")));
-    u.on_key(key(KeyCode::Char('v')), &tx);
     assert!(render(&mut u).contains("groups: @a-long-group-name-for-testing"));
     snapshot["groups"] = json!({"empty":{"members":[]}});
     u.apply(Msg::Snapshot(snapshot), &tx);

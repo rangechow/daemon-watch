@@ -37,8 +37,8 @@ impl Ui {
     pub(super) fn service_hints(&self, width: u16) -> Line<'static> {
         let keys: &[Hint] = match self.focus {
             Focus::ServiceFilter => &[("Enter", "apply"), ("Esc", "clear"), ("Backspace", "erase")],
-            Focus::List if self.browser.as_ref().is_some_and(|b| b.has_search()) => &[],
-            Focus::List if self.browser.is_some() => &[("Esc", "return to services")],
+            Focus::List if self.search_input().is_some() || self.browser.as_ref().is_some_and(|b| b.in_list()) => &[],
+            Focus::List if self.browser.is_some() => &[("↑↓", "select"), ("j/k", "select")],
             Focus::List => &[
                 ("↑↓", "select"),
                 ("Enter", "detail"),
@@ -93,55 +93,40 @@ impl Ui {
             Focus::About => return " Esc close │ ↑↓/PgUp/PgDn scroll │ Home/End │ ? help".into(),
             Focus::Detail | Focus::Operations | Focus::Help => return " ↑↓/PgUp/PgDn scroll │ Home/End │ Enter/Esc close │ d detail │ o operations".into(),
             Focus::Confirm => return " y confirm │ other key cancels".into(),
+            Focus::Menu if self.is_log_source_menu() => return hints(" Log sources ", width, &[("↑↓", "select"), ("Enter", "switch"), ("Esc/l", "cancel")]),
             Focus::Menu => return " ↑↓ select │ Enter choose │ Esc back".into(),
             Focus::TaskForm => return " Tab field │ Enter next/preview │ Esc cancel".into(),
             Focus::LogSearch | Focus::ServiceFilter => return Line::default(),
             Focus::List => {}
         }
         if let Some(browser) = &self.browser {
-            let (motion, action) = if browser.can_open() {
-                ("move", ("Enter", "open"))
+            let mut keys = if browser.in_list() {
+                vec![("↑↓", "select"), ("Enter", "open"), ("Esc/l", "cancel"), ("⌫", "up")]
             } else {
-                ("scroll", ("PgUp/PgDn", "page"))
+                vec![("l", "list"), ("←", "detail")]
             };
-            if browser.has_search() {
-                return hints(
-                    " Config ",
-                    width,
-                    &[
-                        ("n/N", "next/prev"),
-                        ("Esc", "clear"),
-                        ("/", "find"),
-                        action,
-                        ("↑↓", motion),
-                        ("R", "refresh"),
-                        ("Tab", "source"),
-                    ],
-                );
+            if browser.cycles_files() {
+                keys.push(("Tab", "file"));
+            } else if self.config_sources().nth(1).is_some() {
+                keys.push(("Tab", "source"));
             }
-            return hints(
-                " Config ",
-                width,
-                &[
-                    ("←", "logs"),
-                    ("Esc", "back"),
-                    ("↑↓", motion),
-                    action,
-                    ("/", "find"),
-                    ("Tab", "source"),
-                    ("R", "refresh"),
-                    ("⌫", "up"),
-                    ("+/-", "zoom"),
-                    ("Home/End", "jump"),
-                ],
-            );
+            if browser.has_search() {
+                keys.insert(0, ("n/N", "next/prev"));
+                keys.insert(1, ("Esc", "clear"));
+            }
+            keys.extend([("/", "find"), ("R", "refresh"), ("PgUp/PgDn", "page"), ("Home/End", "jump"), ("+/-", "zoom")]);
+            return hints(if browser.in_list() { " Config list " } else { " Config " }, width, &keys);
         }
         if self.panel == Panel::Detail {
             return hints(
                 " Detail ",
                 width,
                 &[
-                    ("→", "logs"),
+                    if self.config_sources().next().is_some() {
+                        ("←→", "panel")
+                    } else {
+                        ("←", "logs")
+                    },
                     ("PgUp/PgDn", "scroll"),
                     ("Home/End", "jump"),
                     ("+/-", "zoom"),
@@ -156,6 +141,7 @@ impl Ui {
                 width,
                 &[
                     ("n/N", "next/prev"),
+                    ("l", "list"),
                     ("Esc", "clear"),
                     ("/", "find"),
                     ("f", if self.log_paused { "follow" } else { "pause" }),
@@ -170,11 +156,8 @@ impl Ui {
             " Logs ",
             width,
             &[
-                if self.config_sources().next().is_some() {
-                    ("←→", "panel")
-                } else {
-                    ("←", "detail")
-                },
+                ("→", "detail"),
+                ("l", "list"),
                 ("Tab", "source"),
                 ("w", if self.log_wrap { "unwrap" } else { "wrap" }),
                 ("f", if self.log_paused { "follow" } else { "pause" }),

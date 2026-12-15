@@ -1,6 +1,12 @@
 use super::*;
 use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Color};
 
+fn log_view() -> (Ui, tokio::sync::mpsc::Sender<Cmd>) {
+    let (mut u, tx, _) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
+    (u, tx)
+}
+
 fn append(u: &mut Ui, tx: &tokio::sync::mpsc::Sender<Cmd>, text: &str) {
     u.apply(
         Msg::Log {
@@ -39,9 +45,108 @@ fn search_logs(u: &mut Ui, tx: &tokio::sync::mpsc::Sender<Cmd>, pattern: &str) {
     u.on_key(key(KeyCode::Enter), tx);
 }
 
+fn with_sources(sources: &[&str]) -> Msg {
+    let mut snapshot = state(&["b", "a"]);
+    snapshot["items"][0]["log_sources"] = json!(sources);
+    Msg::Snapshot(snapshot)
+}
+
+#[test]
+fn log_source_menu_preselects_the_current_tab_and_works_read_only() {
+    let (mut u, tx, mut rx) = ui();
+    u.read_only = true;
+    u.apply(with_sources(&["svc:b", "svc:b:main", "svc:b:hooks"]), &tx);
+    u.on_key(key(KeyCode::Char('l')), &tx);
+    assert_eq!(u.focus, Focus::List, "the shortcut is local to Logs");
+    u.on_key(key(KeyCode::Left), &tx);
+    for _ in 0..6 {
+        u.on_key(key(KeyCode::Tab), &tx);
+    }
+    assert_eq!(u.current_source(), "svc:b:main");
+    let before = u.context();
+    u.on_key(key(KeyCode::Char('l')), &tx);
+    assert!(u.is_log_source_menu() && render(&mut u).contains("Log sources"));
+    assert_eq!(u.menu_index, 1);
+    let labels: Vec<_> = u.menu.iter().map(|item| item.label.as_str()).collect();
+    assert_eq!(labels, ["svc:b", "svc:b:main", "svc:b:hooks", "svc:b:actions", "events"]);
+    for (code, index) in [
+        (KeyCode::Down, 2),
+        (KeyCode::Char('j'), 3),
+        (KeyCode::Up, 2),
+        (KeyCode::Char('k'), 1),
+        (KeyCode::Down, 2),
+    ] {
+        u.on_key(key(code), &tx);
+        assert_eq!(u.menu_index, index);
+        assert_eq!(u.context(), before);
+    }
+    u.on_key(key(KeyCode::Enter), &tx);
+    assert_eq!(u.focus, Focus::List);
+    assert_eq!(u.current_source(), "svc:b:hooks");
+    u.on_key(key(KeyCode::Tab), &tx);
+    assert_eq!(u.current_source(), "svc:b:actions");
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn log_source_menu_scrolls_to_the_ends_and_cancels_without_service_actions() {
+    let (mut u, tx, mut rx) = ui();
+    let mut snapshot = state(&["b", "a"]);
+    snapshot["items"][0]["log_sources"] = json!((0..40).map(|i| format!("svc:b:file-{i:02}")).collect::<Vec<_>>());
+    u.apply(Msg::Snapshot(snapshot), &tx);
+    u.on_key(key(KeyCode::Left), &tx);
+    let before = u.context();
+    for cancel in [KeyCode::Esc, KeyCode::Char('l')] {
+        u.on_key(key(KeyCode::Char('l')), &tx);
+        u.on_key(key(KeyCode::End), &tx);
+        assert_eq!(u.menu[u.menu_index].label, "events");
+        assert!(render(&mut u).contains("svc:b:file-39"));
+        u.on_key(key(KeyCode::Home), &tx);
+        assert_eq!(u.menu_index, 0);
+        u.on_key(key(KeyCode::Up), &tx);
+        assert_eq!(u.menu[u.menu_index].label, "events");
+        for c in ['s', 'x', 'r', 'L', 'p', ' ', 'm'] {
+            u.on_key(key(KeyCode::Char(c)), &tx);
+        }
+        assert!(u.is_log_source_menu());
+        u.on_key(key(cancel), &tx);
+        assert_eq!(u.focus, Focus::List);
+        assert_eq!(u.context(), before);
+        assert!(rx.try_recv().is_err());
+    }
+}
+
+#[test]
+fn log_source_confirmation_rechecks_the_service_and_source_after_refresh() {
+    let (mut u, tx) = log_view();
+    u.apply(with_sources(&["svc:b:first", "svc:b:second"]), &tx);
+    u.on_key(key(KeyCode::Char('l')), &tx);
+    u.on_key(key(KeyCode::Down), &tx);
+    u.apply(with_sources(&["svc:b:first", "svc:b:new", "svc:b:second"]), &tx);
+    u.on_key(key(KeyCode::Enter), &tx);
+    assert_eq!(u.current_source(), "svc:b:second");
+
+    u.on_key(key(KeyCode::Char('l')), &tx);
+    u.on_key(key(KeyCode::Home), &tx);
+    u.apply(with_sources(&["svc:b:replacement", "svc:b:new", "svc:b:second"]), &tx);
+    u.on_key(key(KeyCode::Enter), &tx);
+    assert_eq!(u.focus, Focus::List);
+    assert_eq!(u.current_source(), "svc:b:second");
+
+    // Even the shared events entry belongs to the service selection that opened the menu.
+    u.on_key(key(KeyCode::Char('l')), &tx);
+    u.on_key(key(KeyCode::End), &tx);
+    u.apply(Msg::Snapshot(state(&["a"])), &tx);
+    assert!(u.selected.is_none());
+    let before = u.context();
+    u.on_key(key(KeyCode::Enter), &tx);
+    assert_eq!(u.focus, Focus::List);
+    assert_eq!(u.context(), before);
+}
+
 #[test]
 fn single_line_logs_mark_only_overflow_using_terminal_width() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     // The time and space take 9 of 48 cells, leaving 19 wide characters and one cell.
     append(&mut u, &tx, &format!("{}!", "界".repeat(19)));
     append(&mut u, &tx, &"界".repeat(20));
@@ -55,7 +160,7 @@ fn single_line_logs_mark_only_overflow_using_terminal_width() {
 
 #[test]
 fn wrapped_paging_reaches_both_ends_of_one_unbroken_record_without_skipping_rows() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     let text: String = ('A'..='Z').flat_map(|c| std::iter::repeat_n(c, 48)).collect();
     append(&mut u, &tx, &format!("^{text}$"));
     u.on_key(key(KeyCode::Char('w')), &tx);
@@ -81,7 +186,7 @@ fn wrapped_paging_reaches_both_ends_of_one_unbroken_record_without_skipping_rows
 
 #[test]
 fn wrapped_follow_keeps_latest_visible_and_paused_view_stable_across_new_records() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     append(&mut u, &tx, &"old-0123456".repeat(60));
     append(&mut u, &tx, "latest");
     u.on_key(key(KeyCode::Char('w')), &tx);
@@ -98,7 +203,7 @@ fn wrapped_follow_keeps_latest_visible_and_paused_view_stable_across_new_records
 
 #[test]
 fn wrapping_preserves_tabs_and_wide_graphemes_across_rows() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     append(&mut u, &tx, &format!("{}\t界e\u{301}nd", "x".repeat(34)));
     u.on_key(key(KeyCode::Char('w')), &tx);
     let view = rows(&mut u);
@@ -108,7 +213,7 @@ fn wrapping_preserves_tabs_and_wide_graphemes_across_rows() {
 
 #[test]
 fn live_and_confirmed_search_keep_all_rows_even_when_nothing_matches() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     for text in ["start", "before", "target", "after", "end"] {
         append(&mut u, &tx, text);
     }
@@ -137,7 +242,7 @@ fn live_and_confirmed_search_keep_all_rows_even_when_nothing_matches() {
 
 #[test]
 fn jumps_center_each_hit_with_unmatched_context_and_follow_returns_to_the_tail() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     for index in 0..25 {
         let text = match index {
             4 => "first HIT".to_owned(),
@@ -171,8 +276,8 @@ fn jumps_center_each_hit_with_unmatched_context_and_follow_returns_to_the_tail()
 
 #[test]
 fn resumed_session_uses_the_saved_filter_as_a_highlight_only() {
-    let (mut u, tx, _) = ui();
-    u.session["context"] = json!({"selected":"b", "filter":"timeout"});
+    let (mut u, tx) = log_view();
+    u.session["context"] = json!({"selected":"b", "panel":"logs", "filter":"timeout"});
     u.restore_context();
     for line in ["connecting", "TIMEOUT", "retrying"] {
         append(&mut u, &tx, line);
@@ -185,7 +290,7 @@ fn resumed_session_uses_the_saved_filter_as_a_highlight_only() {
 
 #[test]
 fn editing_and_clearing_search_preserve_a_manually_paged_wrapped_record() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     let text: String = ('A'..='Z').flat_map(|c| std::iter::repeat_n(c, 48)).collect();
     append(&mut u, &tx, &text);
     append(&mut u, &tx, "latest");
@@ -208,7 +313,7 @@ fn editing_and_clearing_search_preserve_a_manually_paged_wrapped_record() {
 
 #[test]
 fn searching_wrapped_logs_keeps_unmatched_rows_in_follow_and_manual_paging() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     append(&mut u, &tx, &format!("start-{}-needle", "x".repeat(260)));
     append(&mut u, &tx, "unrelated");
     search_logs(&mut u, &tx, "NEEDLE");
@@ -230,7 +335,7 @@ fn searching_wrapped_logs_keeps_unmatched_rows_in_follow_and_manual_paging() {
 
 #[test]
 fn literal_search_cycles_occurrences_within_and_between_records() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     for text in ["a.NEEDLE + .needle", "xNeedle", "b.Needle"] {
         append(&mut u, &tx, text);
     }
@@ -255,7 +360,7 @@ fn literal_search_cycles_occurrences_within_and_between_records() {
 
 #[test]
 fn paused_match_survives_incoming_records_and_navigation_recovers_after_eviction() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     append(&mut u, &tx, "old HIT");
     append(&mut u, &tx, "new Hit");
     search_logs(&mut u, &tx, "hit");
@@ -287,7 +392,7 @@ fn paused_match_survives_incoming_records_and_navigation_recovers_after_eviction
 
 #[test]
 fn navigation_reveals_clipped_and_wrapped_matches_in_one_long_record() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     // Prefix occupies 45 of 48 cells including the timestamp. The first match spans two rows.
     append(&mut u, &tx, &format!("界{}NEEDLE{}needle", "x".repeat(34), "y".repeat(620)));
     search_logs(&mut u, &tx, "needle");
@@ -309,7 +414,7 @@ fn navigation_reveals_clipped_and_wrapped_matches_in_one_long_record() {
 
 #[test]
 fn clearing_logs_keeps_the_search_but_drops_old_matches() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     append(&mut u, &tx, "old HIT Hit");
     search_logs(&mut u, &tx, "hit");
     u.on_key(key(KeyCode::Char('n')), &tx);
@@ -332,7 +437,7 @@ fn clearing_logs_keeps_the_search_but_drops_old_matches() {
 
 #[test]
 fn paused_record_eviction_shows_the_oldest_available_page() {
-    let (mut u, tx, _) = ui();
+    let (mut u, tx) = log_view();
     append(&mut u, &tx, "initial");
     u.on_key(key(KeyCode::Char('f')), &tx);
     for index in 0..2001 {

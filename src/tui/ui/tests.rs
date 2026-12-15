@@ -49,6 +49,7 @@ fn render(u: &mut Ui) -> String {
 #[test]
 fn local_log_time_shows_seconds_and_preserves_the_message() {
     let (mut u, tx, _) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     let instant = chrono::DateTime::parse_from_rfc3339("2026-12-13T02:30:00.123Z").unwrap();
     u.apply(
         Msg::Log {
@@ -59,6 +60,28 @@ fn local_log_time_shows_seconds_and_preserves_the_message() {
     );
     let local = instant.with_timezone(&chrono::Local);
     assert!(render(&mut u).contains(&format!("{} service 02:30 UTC", local.format("%H:%M:%S"))));
+}
+
+#[test]
+fn new_sessions_default_to_detail_and_saved_logs_still_resume() {
+    let (mut u, tx, _) = ui();
+    assert_eq!(u.panel, Panel::Detail);
+    assert!(render(&mut u).contains("detail: b"));
+    for (context, expected) in [
+        (Value::Null, Panel::Detail),
+        (json!({"selected":"b"}), Panel::Detail),
+        (json!({"selected":"b","panel":"logs"}), Panel::Logs),
+    ] {
+        let mut saved = session();
+        saved["context"] = context;
+        let mut resumed = Ui::new(None, false, saved);
+        resumed.restore_context();
+        resumed.apply(Msg::Snapshot(state(&["b", "a"])), &tx);
+        assert_eq!(resumed.panel, expected);
+        assert_eq!(resumed.context()["panel"], json!(expected));
+        let title = if expected == Panel::Detail { "detail: b" } else { "log: svc:b:actions" };
+        assert!(render(&mut resumed).contains(title));
+    }
 }
 
 #[test]
@@ -77,7 +100,6 @@ fn server_context_restores_selection_and_keeps_identity_through_reordering() {
     u.selected = Some("a".into());
     u.marked.insert("b".into());
     u.log_source_idx = 2;
-    u.panel = Panel::Detail;
     let mut s = session();
     s["context"] = u.context();
     let mut resumed = Ui::new(None, false, s);
@@ -344,6 +366,7 @@ fn selecting_another_service_after_restart_keeps_live_table_and_logs() {
     for navigation in [KeyCode::Down, KeyCode::Char('j'), KeyCode::Up, KeyCode::Char('k')] {
         for phase in ["running", "terminal"] {
             let (mut u, tx, mut rx) = ui();
+            u.on_key(key(KeyCode::Left), &tx);
             let (original, selected) = if matches!(navigation, KeyCode::Up | KeyCode::Char('k')) {
                 ("a", "b")
             } else {
@@ -375,6 +398,7 @@ fn selecting_another_service_after_restart_keeps_live_table_and_logs() {
             service["instance"] = json!({"pid":4242});
             u.apply(Msg::Snapshot(snapshot), &tx);
             let text = render(&mut u);
+            assert!(text.contains(&format!("log: svc:{selected}:actions")), "{text}");
             assert!(text.contains("NAME") && text.contains("STATE"), "{text}");
             assert!(text.contains("absent") && text.contains("4242"), "{text}");
             assert!(!text.contains("operations / last result"), "{text}");
@@ -394,6 +418,7 @@ fn selecting_another_service_after_restart_keeps_live_table_and_logs() {
 fn delayed_operation_updates_respect_navigation_and_manual_view_changes() {
     for choice in [KeyCode::Down, KeyCode::Char('o')] {
         let (mut u, tx, mut rx) = ui();
+        u.on_key(key(KeyCode::Left), &tx);
         confirm_action(&mut u, &tx, &mut rx, "restart");
         assert_eq!(u.focus, Focus::List, "submission keeps the table and logs visible");
         u.on_key(key(choice), &tx);

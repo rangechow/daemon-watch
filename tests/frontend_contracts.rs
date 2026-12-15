@@ -201,6 +201,13 @@ impl Frontend {
             parser: vt100::Parser::new(NonZeroU16::new(36).unwrap(), NonZeroU16::new(132).unwrap(), 1000),
         }
     }
+    fn open_logs(e: &Env) -> Self {
+        let mut tui = Self::open(e, None);
+        tui.wait("detail: a");
+        tui.send(b"\x1b[D");
+        tui.wait("log: svc:a");
+        tui
+    }
     fn send(&mut self, s: &[u8]) {
         self.writer.write_all(s).unwrap();
         self.writer.flush().unwrap();
@@ -255,7 +262,7 @@ impl Drop for Frontend {
 #[test]
 fn real_tui_retains_resumes_ends_sessions_and_routes_tool_input() {
     let e = Env::new();
-    let mut tui = Frontend::open(&e, None);
+    let mut tui = Frontend::open_logs(&e);
     tui.wait("project frontend-contracts");
     tui.wait("selected: a");
     tui.send(b"j");
@@ -267,8 +274,10 @@ fn real_tui_retains_resumes_ends_sessions_and_routes_tool_input() {
     let id = session["session_id"].as_str().unwrap();
     assert!(session["ended"].is_null());
     assert_eq!(session["context"]["selected"], "b");
+    assert_eq!(session["context"]["panel"], "logs");
     let mut tui = Frontend::open(&e, Some(id));
     tui.wait("selected: b");
+    tui.wait("log: svc:b");
     // Active navigation outlasts the configured idle limit; background state polling alone does not extend it.
     for _ in 0..5 {
         tui.send(b"k");
@@ -369,7 +378,7 @@ services:
             "x".repeat(4096)
         )
     });
-    let mut tui = Frontend::open(&e, None);
+    let mut tui = Frontend::open_logs(&e);
     tui.wait("message-start");
     tui.wait("…");
     tui.wait_absent("message-end");
@@ -392,6 +401,18 @@ services:
     tui.send(b"\t");
     tui.wait("log: svc:a:actions");
     tui.wait("[follow]");
+    for cancel in [b"j\x1b", b"jl"] {
+        tui.send(b"l");
+        tui.wait("Log sources");
+        tui.send(cancel);
+        tui.wait_absent("Log sources");
+        tui.wait("log: svc:a:actions");
+    }
+    tui.send(b"l");
+    tui.wait("Log sources");
+    tui.send(b"\x1b[A\r"); // Up from actions selects the foreground output again.
+    tui.wait_absent("Log sources");
+    tui.wait("newest-record");
     tui.send(b"q");
     assert_eq!(tui.finish(), 0);
 }
@@ -416,7 +437,7 @@ services:
 "#
         .into()
     });
-    let mut tui = Frontend::open(&e, None);
+    let mut tui = Frontend::open_logs(&e);
     let check_context = |tui: &mut Frontend, name: &str| {
         let before = format!("# before-{name}");
         let hit = format!("{name}=probe");
@@ -458,6 +479,8 @@ services:
     tui.wait_absent("[no matches]");
 
     tui.send(b"\x1b[C");
+    tui.wait("detail: a");
+    tui.send(b"\x1b[C");
     tui.wait("config: a:main");
     tui.wait("first=probe probe");
     tui.send(b"/probe\r");
@@ -477,7 +500,11 @@ services:
     tui.wait_absent("[3/3]");
     tui.wait("config: a:main");
     tui.send(b"\x1b");
+    tui.wait("detail: a");
+    tui.send(b"\x1b[D");
     tui.wait("log: svc:a");
+    tui.wait("[paused]");
+    check_context(&mut tui, "last");
     tui.send(b"q");
     assert_eq!(tui.finish(), 0);
 }
@@ -518,7 +545,7 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
         assert!(!bottom.contains("↑↓ select") && !bottom.contains("m menu"), "{bottom}");
         bottom
     };
-    let mut tui = Frontend::open(&e, None);
+    let mut tui = Frontend::open_logs(&e);
     tui.wait("selected: a");
     tui.wait("MiB");
     tui.wait("A About");
@@ -532,7 +559,7 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     let log = rows.iter().position(|row| row.contains("log: svc:a")).unwrap();
     assert!(table < log, "{screen}");
     let tabs = rows[log];
-    assert!(tabs.find("Detail").unwrap() < tabs.find("Logs").unwrap() && !tabs.contains("Config"), "{tabs}");
+    assert!(tabs.find("Logs").unwrap() < tabs.find("Detail").unwrap() && !tabs.contains("Config"), "{tabs}");
     assert!(
         rows[table].contains("GROUP") && rows[table].contains("PID") && rows[table].contains("CPU%") && rows[table].contains("MEM"),
         "{screen}"
@@ -552,10 +579,10 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.send(b"\x1b");
     tui.wait_absent("About dw");
     tui.wait("log: svc:a");
-    tui.send(b"\x1b[Cj"); // With no config source, Right stays on Logs.
+    tui.send(b"\x1b[Dj"); // Left stays on Logs at the edge.
     tui.wait("log: svc:b");
     // Unlike the popup, the lower detail view leaves the service list interactive.
-    tui.send(b"k\x1b[D");
+    tui.send(b"k\x1b[C");
     tui.wait("detail: a");
     tui.wait("Last 10m");
     tui.wait("CPU avg");
@@ -568,7 +595,7 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.wait_absent("Tab source");
     let detail = panel_shortcuts(&tui);
     assert!(detail.contains("PgUp/PgDn scroll") && !detail.contains("Tab source"), "{detail}");
-    tui.send(b"\x1b[Dj"); // Left stays on Detail at the edge.
+    tui.send(b"\x1b[Cj"); // With no config source, Right stays on Detail.
     tui.wait("detail: b");
     tui.wait("RSS MiB · 10m");
     let screen = tui.text();
@@ -580,7 +607,7 @@ fn real_tui_table_metrics_popups_and_restart_results_keep_logs_visible() {
     tui.wait("log: svc:b");
     tui.send(b"kv");
     tui.wait("detail: a");
-    tui.send(b"\x1b[C");
+    tui.send(b"\x1b[D");
     tui.wait("log: svc:a");
     tui.send(b"d");
     tui.wait("detail: a");
@@ -665,9 +692,10 @@ services:
 fn real_tui_browses_service_configs_and_keeps_previews_out_of_logs_and_sessions() {
     let e = Env::with_config(|work| {
         let app = work.join("app");
-        std::fs::create_dir_all(app.join("conf/nested")).unwrap();
+        std::fs::create_dir_all(app.join("conf/nested/subdir")).unwrap();
         std::fs::write(app.join("conf/nested/base.ini"), "base=true\n").unwrap();
         std::fs::write(app.join("conf/nested/port +&%.ini"), "preview-only=first\n").unwrap();
+        std::fs::write(app.join("conf/nested/zone.ini"), "preview-only=zone\n").unwrap();
         std::fs::write(app.join("other.ini"), "preview-only=other\n").unwrap();
         r#"
 schema_version: 2
@@ -678,39 +706,82 @@ services:
     cwd: app
     foreground: {run: {command: [/bin/sh, -c, 'echo retained-service-log; exec /bin/sleep 300']}, stop_timeout: 1s}
     configs: [{id: main, path: conf}, {id: extra, path: other.ini}]
+  b:
+    mode: foreground
+    enabled: false
+    foreground: {run: {command: [/bin/sleep, '300']}}
+    configs: [{id: worker, path: app/conf/nested}]
 "#
         .into()
     });
-    let mut tui = Frontend::open(&e, None);
+    let mut tui = Frontend::open_logs(&e);
     tui.wait("retained-service-log");
     let screen = tui.text();
     let tabs = screen.lines().find(|line| line.contains("log: svc:a")).unwrap();
-    let logs = tabs.find("Logs").unwrap();
-    assert!(tabs.find("Detail").unwrap() < logs && logs < tabs.find("Config").unwrap(), "{tabs}");
+    let detail = tabs.find("Detail").unwrap();
+    assert!(tabs.find("Logs").unwrap() < detail && detail < tabs.find("Config").unwrap(), "{tabs}");
     tui.send(b"\x1b[C");
-    tui.wait("nested");
+    tui.wait("detail: a");
+    tui.send(b"\x1b[C");
+    tui.wait("No files here");
+    tui.wait("l to browse");
+    let screen = tui.text();
+    assert!(!screen.contains("nested/") && !screen.contains("base=true"), "{screen}");
+    tui.send(b"l");
+    tui.wait("▶ nested/");
     tui.send(b"c\r"); // c must leave Config active so Enter opens the directory.
+    tui.wait("subdir/");
     tui.wait("port +&%.ini");
-    tui.send(b"j\r");
+    tui.send(b"\x1b[Hjj\r"); // Home, then skip subdir/ and base.ini.
     tui.wait("preview-only=first");
     std::fs::write(e.work.path().join("app/conf/nested/port +&%.ini"), "preview-only=updated\n").unwrap();
     tui.send(b"R");
     tui.wait("preview-only=updated");
-    tui.send(b"\x1b[C\x7f"); // Right keeps the current file open, then Backspace goes up.
-    tui.wait("base.ini");
     tui.send(b"\t");
+    tui.wait("preview-only=zone");
+    tui.send(b"\t"); // Wrap to the first file, skipping subdir/ and staying in this source.
+    tui.wait("base=true");
+    for cancel in [b"\x1b", b"l"] {
+        tui.send(b"\x1b[Cl"); // Right at the edge keeps this file open.
+        tui.wait("▶ base.ini");
+        tui.send(b"j");
+        tui.wait("▶ port +&%.ini");
+        tui.send(cancel);
+        tui.wait_absent("port +&%.ini");
+        tui.wait("base=true");
+    }
+    tui.send(b"l");
+    tui.wait("▶ base.ini");
+    tui.send(b"\x7f");
+    tui.wait("▶ nested/");
+    tui.send(b"\t"); // From the directory, Tab switches the declared source.
     tui.wait("preview-only=other");
+    // Preview navigation follows services. Control keys such as pause stay inactive.
+    tui.send(b"p\x1b[B");
+    tui.wait("selected: b");
+    tui.wait("config: b:worker");
+    tui.wait("base=true");
+    let screen = tui.text();
+    assert!(!screen.contains("port +&%.ini") && !screen.contains("subdir/"), "{screen}");
+    tui.send(b"\t");
+    tui.wait("preview-only=updated");
+    tui.send(b"l");
+    tui.wait("▶ port +&%.ini");
+    tui.send(b"k\r");
+    tui.wait("base=true");
+    tui.send(b"k");
+    tui.wait("selected: a");
+    tui.wait("No files here");
+    assert_eq!(e.json(&["status"])["items"][0]["recovery"]["state"], "allowed");
     tui.send(b"\x1b");
-    tui.wait("retained-service-log");
-    assert!(!tui.text().contains("preview-only"));
+    tui.wait("detail: a");
+    tui.wait_absent("preview-only");
 
     tui.send(b"\x1b[C");
-    tui.wait("nested");
-    tui.send(b"\x1b[D");
-    tui.wait("retained-service-log");
+    tui.wait("No files here");
     tui.send(b"\x1b[D");
     tui.wait("detail: a");
-    tui.send(b"\x1b[C");
+    tui.send(b"\x1b[D");
     tui.wait("retained-service-log");
     tui.send(b"cv"); // c must leave Logs active so v switches to Detail.
     tui.wait("detail: a");
@@ -720,8 +791,6 @@ services:
     e.until(|| e.json(&["status"])["items"][0]["operation"].is_null());
     e.reload("services:\n  a: {display_name: revised-app, configs: [{id: main, path: revised.ini}]}\n");
     tui.wait("revised-app");
-    tui.send(b"\x1b[C");
-    tui.wait("log: svc:a");
     tui.send(b"\x1b[C");
     tui.wait("preview-only=reloaded");
     tui.send(b"q");

@@ -1,6 +1,6 @@
 # dw implementation status
 
-This map covers **dw 2.1.2** and the [PRD](PRD.md).
+This map covers **dw 2.2.0** and the [PRD](PRD.md).
 The per-scenario evidence and remaining environment-specific checks are recorded in
 [PRD acceptance](PRD-ACCEPTANCE.md). Test names below describe coverage, not an assertion
 that every platform or every clause of a scenario has passed.
@@ -124,12 +124,20 @@ fresh snapshot, and initial attachment uses the actual terminal size.
 Press `A` to open **About dw**. The popup shows the client build and repository URL
 from Cargo metadata. Its keyboard focus keeps service shortcuts inactive until it closes.
 
-New sessions open on Logs, with Detail on the left and Config on the right.
+New sessions open on Detail, with Logs on the left and Config on the right.
+Resuming a session restores its saved panel choice.
 Use `←` and `→` to move one panel at a time. Config is available while
 connected if the service has [declared config sources](USAGE.md#在-tui-查看服务配置文件).
 `api/config_files.rs` checks the peer and configuration revision. `api/config_reader.rs`
 opens each path component relative to the preceding directory descriptor. The TUI
 discards late replies and keeps file names and contents out of session context.
+Config opens the first regular file at the source root and leaves vertical navigation
+with the service table. A directory reply triggers at most one automatic file request.
+`Tab` cycles sibling files in display order, falling back to declared sources when
+no sibling exists. The `l` picker uses its own cursor and search state. Cancelling
+it restores the preview and invalidates pending directory replies. In Logs, the
+same key opens the source menu. Confirmation checks the service and source ID
+against the latest snapshot.
 
 `dw logs`, `dw events` and the TUI format the manager's receive timestamp in the
 client's local time zone. JSON and disk records retain Unix milliseconds. The Logs

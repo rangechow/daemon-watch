@@ -11,7 +11,7 @@
   <img src="docs/assets/dw-tui.gif" width="100%" alt="The dw demo shows db, api and worker alive. The operator pauses API logs, inspects CPU and memory, then switches to the database file log.">
 </picture>
 
-*The recording shows the 1.3.x layout and the [three-service demo](examples/demo/dw.yaml). Press `f` to pause logs, `v` for CPU and memory, and `j` / `k` to change services. [Still image](docs/assets/dw-tui.png)*
+*The recording shows the 1.3.x layout and the [three-service demo](examples/demo/dw.yaml). New sessions now open on Detail. Press `←` for logs, `f` to pause them, and `j` / `k` to change services. [Still image](docs/assets/dw-tui.png)*
 
 <a id="core-idea"></a>
 
@@ -73,7 +73,7 @@ worker: satisfied (liveness alive)
 dw tui --read-only
 ```
 
-1. Select **db** with the arrow keys. Its `main` log follows the file `run/db.log`. Watch for `db tick`.
+1. Select **db** with `↑` / `↓`, then press `←` to open Logs. Its `main` log follows the file `run/db.log`. Watch for `db tick`.
 2. Select **api**. Each `api tick` comes from stdout. Press `f` to pause, wait a few seconds, then press `f` again to catch up.
 3. Press `v` for process details. CPU needs two samples, about five seconds apart. Press `q` to disconnect, then run `dw status` and compare the PIDs.
 
@@ -116,7 +116,7 @@ The manager stops foreground services automatically. Naming `db` also stops the 
 
 Run `dw tui` for controls or `dw tui --read-only` to inspect. Press `?` for the full key list or `A` for the client version.
 
-The top row shows shortcuts for the service table. The box below it shows project and session details, how many included services are alive, and the number of active operations. The bottom row follows the current panel as you switch between Detail, Logs and Config.
+The top row shows shortcuts for the service table. The box below it shows project and session details, how many included services are alive, and the number of active operations. The bottom row follows the current panel as you switch between Logs, Detail and Config.
 
 In the demo, the `GROUP` column shows `@backend` for `api` and `worker`, and `-` for `db`. A suffix such as `+1` counts additional groups. Press `Enter` for the full list or press `g` and type `@backend` to filter the table.
 
@@ -125,8 +125,10 @@ In the demo, the `GROUP` column shows `@backend` for `api` and `worker`, and `-`
 | Pick services | `↑` / `↓` or `k` / `j` to move, `Space` to mark, `g` to filter |
 | See the rest of a line marked `…` | `w` toggles wrapping. `PgUp` pauses following. Page with `PgUp` / `PgDn`, even within one record. Press `f` to resume. Use `+` / `-` to resize the panel. |
 | Find text | In Logs or Config, type `/error` and press `Enter`. Use `n` for the next match and `N` for the previous one. `Esc` clears the search. Config searches names in the current directory or text in the open file. |
+| Choose from a list | Press lowercase `l` in Logs or Config. Use `↑` / `↓` or `j` / `k` to select an item, `Enter` to open it, and `Esc` or `l` to cancel. |
 | Browse logs | `Tab` cycles sources. Search highlights matching text and keeps all surrounding records visible. Jumping to a match pauses following. Press `Esc` to clear highlights in place or `f` to resume following. |
-| Inspect a service | From Logs, press `←` for Detail or `→` for Config when the service [declares files](docs/USAGE.md#在-tui-查看服务配置文件). `v` toggles Logs and Detail. `Enter` or `d` opens a detail popup. |
+| Inspect a service | From the default Detail panel, press `←` for Logs or `→` for Config when the service [declares files](docs/USAGE.md#在-tui-查看服务配置文件). `v` toggles Logs and Detail. `Enter` or `d` opens a detail popup. |
+| Browse configuration | Config previews the first file. `↑` / `↓` still select services. Use `Tab` to cycle files and `PgUp` / `PgDn` to scroll. In the list, use `Backspace` for the parent directory and `Tab` to switch sources. |
 | Manage work | `m` shows available operations, `a` opens maintenance actions, `o` shows results. Review targets before pressing `y`. |
 | Use an interactive tool | `t` starts a declared tool, `T` attaches to one. Press Ctrl-A, then Esc to detach. |
 | Leave and return | `Esc` closes popups. `q` disconnects. Find a retained session with `dw session list` and resume with `dw tui --session <ID>`. |

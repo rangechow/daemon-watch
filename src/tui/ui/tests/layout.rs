@@ -36,7 +36,8 @@ fn populated(u: &mut Ui) {
 
 #[test]
 fn global_header_uses_all_included_services_and_keeps_notices_off_the_panel_keys() {
-    let (mut u, _, _) = ui();
+    let (mut u, tx, _) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     populated(&mut u);
     u.snap["items"][1]["observed_liveness"] = json!("absent");
     u.snap["items"].as_array_mut().unwrap().push(json!({"service_id":"other","included":false}));
@@ -84,32 +85,56 @@ fn global_header_prioritizes_connection_state_and_stops_advertising_writes() {
 #[test]
 fn bottom_keys_follow_log_controls_config_directory_preview_and_detail() {
     let (mut u, tx, _rx) = ui();
-    u.snap["items"][0]["config_sources"] = json!(["main"]);
+    assert!(lines(&frame(&mut u, 80, 24))[23].contains("← logs"));
+    u.snap["items"][0]["config_sources"] = json!(["main", "extra"]);
+    let detail = lines(&frame(&mut u, 132, 36));
+    assert!(detail.iter().any(|line| line.contains("← Logs  Detail  Config →")));
+    assert!(detail[35].contains("←→ panel") && detail[35].contains("PgUp/PgDn scroll"));
+    assert!(!detail[35].contains("Tab source") && !detail[35].contains("Enter detail"));
+    u.on_key(key(KeyCode::Left), &tx);
     for c in ['f', 'w'] {
         u.on_key(key(KeyCode::Char(c)), &tx);
     }
     let logs = lines(&frame(&mut u, 132, 36));
-    assert!(logs[35].contains("w unwrap") && logs[35].contains("f follow"));
+    assert_eq!(logs[0], detail[0]);
+    assert!(logs[35].contains("→ detail") && logs[35].contains("l list") && logs[35].contains("w unwrap") && logs[35].contains("f follow"));
     u.on_key(key(KeyCode::Right), &tx);
-    u.browser
-        .as_mut()
-        .unwrap()
-        .apply(Ok(json!({"kind":"directory","entries":[{"name":"a","directory":false}]})));
-    let directory = lines(&frame(&mut u, 80, 24));
-    assert!(directory[0].contains("Esc return to services") && !directory[0].contains("Enter detail"));
-    assert!(
-        directory[23].contains("← logs") && directory[23].contains("↑↓ move") && directory[23].contains("Enter open") && directory[23].contains("R refresh")
+    assert_eq!(lines(&frame(&mut u, 132, 36))[35], detail[35]);
+    u.on_key(key(KeyCode::Right), &tx);
+    let generation = u.browse_generation;
+    u.apply(
+        Msg::ConfigFile {
+            generation,
+            result: Ok(json!({"kind":"directory","entries":[
+                {"name":"a","directory":false}, {"name":"b","directory":false}
+            ]})),
+        },
+        &tx,
     );
-    u.browser.as_mut().unwrap().apply(Ok(json!({"kind":"file","text":"contents"})));
+    u.apply(
+        Msg::ConfigFile {
+            generation: u.browse_generation,
+            result: Ok(json!({"kind":"file","text":"contents"})),
+        },
+        &tx,
+    );
     let preview = lines(&frame(&mut u, 80, 24));
-    assert!(preview[23].contains("↑↓ scroll") && !preview[23].contains("Enter open"));
+    assert!(preview[0].contains("↑↓ select") && !preview[0].contains("Enter detail"));
+    for hint in ["← detail", "l list", "Tab file", "PgUp/PgDn page"] {
+        assert!(preview[23].contains(hint), "missing {hint}: {}", preview[23]);
+    }
+    u.on_key(key(KeyCode::Char('l')), &tx);
+    let directory = lines(&frame(&mut u, 80, 24));
+    assert!(!directory[0].contains("↑↓ select"));
+    for hint in ["↑↓ select", "Enter open", "Tab source", "Esc/l cancel"] {
+        assert!(directory[23].contains(hint), "missing {hint}: {}", directory[23]);
+    }
+    u.on_key(key(KeyCode::Esc), &tx);
+    assert_eq!(lines(&frame(&mut u, 80, 24))[23], preview[23]);
+    u.on_key(key(KeyCode::Left), &tx);
+    assert_eq!(lines(&frame(&mut u, 132, 36))[35], detail[35]);
     u.on_key(key(KeyCode::Left), &tx);
     assert_eq!(lines(&frame(&mut u, 132, 36))[35], logs[35]);
-    u.on_key(key(KeyCode::Left), &tx);
-    let detail = lines(&frame(&mut u, 132, 36));
-    assert!(detail[35].contains("→ logs"));
-    assert_eq!(logs[0], detail[0]);
-    assert!(detail[35].contains("PgUp/PgDn scroll") && !detail[35].contains("Tab source") && !detail[35].contains("Enter detail"));
     u.focus = Focus::Tool;
     let tool = lines(&frame(&mut u, 80, 24));
     assert!(tool[2].contains("tool") && tool[23].contains("Ctrl-A Esc") && !tool[0].contains("↑↓ select"));
@@ -118,6 +143,7 @@ fn bottom_keys_follow_log_controls_config_directory_preview_and_detail() {
 #[test]
 fn search_prompt_owns_the_footer_and_search_keys_are_local_to_the_panel() {
     let (mut u, tx, mut rx) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     u.log_lines.push_back("first search".into());
     u.log_lines.push_back("second search".into());
     u.snap["items"][0]["config_sources"] = json!(["main"]);
@@ -132,8 +158,17 @@ fn search_prompt_owns_the_footer_and_search_keys_are_local_to_the_panel() {
         assert_eq!(u.log_query, pattern);
     }
     u.on_key(key(KeyCode::Right), &tx);
+    assert!(render(&mut u).contains("detail: b"));
+    assert!(rx.try_recv().is_err());
+    u.on_key(key(KeyCode::Right), &tx);
     assert!(matches!(rx.try_recv(), Ok(Cmd::Browse { .. })));
-    u.browser.as_mut().unwrap().apply(Ok(json!({"kind":"file","text":"qQ?+rnNA"})));
+    u.apply(
+        Msg::ConfigFile {
+            generation: u.browse_generation,
+            result: Ok(json!({"kind":"file","text":"qQ?+rnNA"})),
+        },
+        &tx,
+    );
     for c in "/qQ?+rnNA".chars() {
         assert_eq!(u.on_key(key(KeyCode::Char(c)), &tx), None);
     }
@@ -149,6 +184,7 @@ fn search_prompt_owns_the_footer_and_search_keys_are_local_to_the_panel() {
 #[test]
 fn service_filter_and_task_validation_leave_their_active_prompts_visible() {
     let (mut u, tx, _rx) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     u.on_key(key(KeyCode::Char('g')), &tx);
     u.on_key(key(KeyCode::Char('b')), &tx);
     let rows = lines(&frame(&mut u, 80, 24));
@@ -172,7 +208,8 @@ fn service_filter_and_task_validation_leave_their_active_prompts_visible() {
 #[test]
 fn full_width_table_sits_above_logs_and_shows_process_metrics() {
     for (width, height) in [(80, 24), (132, 36)] {
-        let (mut u, _, _) = ui();
+        let (mut u, tx, _) = ui();
+        u.on_key(key(KeyCode::Left), &tx);
         populated(&mut u);
         let rows = lines(&frame(&mut u, width, height));
         println!("TUI preview ({width}x{height}):\n{}", rows.join("\n"));
@@ -225,6 +262,7 @@ fn absent_metrics_use_placeholders_and_stale_observations_are_visible() {
 #[test]
 fn detail_panel_and_popup_show_the_selected_process_window() {
     let (mut u, tx, _) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     populated(&mut u);
     let process = &mut u.snap["items"][0]["process"];
     process["window"] = json!({
@@ -298,7 +336,6 @@ fn detail_panel_and_popup_show_the_selected_process_window() {
 fn cached_process_readings_expire_in_the_table_and_detail_until_refresh() {
     let (mut u, tx, _) = ui();
     populated(&mut u);
-    u.panel = Panel::Detail;
     u.snap["items"][0]["process"]["sample_interval_secs"] = json!(5);
     u.snap["items"][0]["process"]["window"] = json!({"window_secs": 600, "samples": 2, "span_ms": 5000});
     u.snap["items"][1]["process"] = Value::Null;
@@ -319,7 +356,7 @@ fn cached_process_readings_expire_in_the_table_and_detail_until_refresh() {
 
 #[test]
 fn detail_distinguishes_a_first_sample_from_zero_cpu_and_small_rss_changes() {
-    let (mut u, tx, _) = ui();
+    let (mut u, _, _) = ui();
     u.snap["items"][0]["process"] = json!({
         "cpu_percent": null, "rss_bytes": 1048576,
         "window": {
@@ -328,7 +365,6 @@ fn detail_distinguishes_a_first_sample_from_zero_cpu_and_small_rss_changes() {
             "rss_avg_bytes": 1048576, "rss_peak_bytes": 1048576, "rss_change_bytes": null
         }
     });
-    u.on_key(key(KeyCode::Char('v')), &tx);
     let text = render(&mut u);
     assert!(text.contains("Last 5m") && !text.contains("Last 24h") && !text.contains("CPU % ·"));
     assert!(text.contains("1 sample over 0s") && text.contains("CPU avg -  min -  max -"));
@@ -352,6 +388,7 @@ fn detail_distinguishes_a_first_sample_from_zero_cpu_and_small_rss_changes() {
 #[test]
 fn table_scrolls_selected_service_into_view_and_keeps_identity_on_resize_and_reorder() {
     let (mut u, tx, _) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     let ids: Vec<_> = (0..26).map(|i| format!("service-{i:02}")).collect();
     u.selected = None;
     u.selection_initialized = false;
@@ -377,6 +414,7 @@ fn table_scrolls_selected_service_into_view_and_keeps_identity_on_resize_and_reo
 #[test]
 fn detail_popup_scrolls_all_information_and_never_sends_service_control_keys() {
     let (mut u, tx, mut rx) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     u.snap["items"][0]["blockers"] = json!((0..60).map(|i| format!("reason-{i:02}")).collect::<Vec<_>>());
     u.marked.insert("a".into());
     u.log_source_idx = 1;
@@ -424,6 +462,7 @@ fn operation_updates_refresh_an_open_popup_without_stealing_other_views() {
 #[test]
 fn zoom_gives_height_to_logs_and_esc_restores_the_two_panes() {
     let (mut u, tx, _) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     populated(&mut u);
     for _ in 0..3 {
         u.on_key(key(KeyCode::Char('+')), &tx);
@@ -463,11 +502,15 @@ fn lower_panel_switches_without_stealing_selection_or_losing_logs() {
     u.log_wrap = true;
     u.log_paused = true;
     u.marked.insert("b".into());
-    let log = render(&mut u);
-    assert!(log.contains("← Detail  Logs →") && log.contains("business-log-message"));
     u.on_key(key(KeyCode::Right), &tx);
-    assert_eq!(u.panel, Panel::Logs);
+    assert_eq!(u.panel, Panel::Detail);
+    assert!(u.browser.is_none());
     u.on_key(key(KeyCode::Left), &tx);
+    let log = render(&mut u);
+    assert!(log.contains("← Logs  Detail →") && log.contains("business-log-message"));
+    u.on_key(key(KeyCode::Left), &tx);
+    assert_eq!(u.panel, Panel::Logs);
+    u.on_key(key(KeyCode::Right), &tx);
     let detail = render(&mut u);
     assert_eq!(u.focus, Focus::List);
     assert!(detail.contains("NAME") && detail.contains("detail: b") && detail.contains("pid 4242"));
@@ -484,7 +527,7 @@ fn lower_panel_switches_without_stealing_selection_or_losing_logs() {
     }
     assert_eq!(u.log_scroll, 1);
     assert!(u.log_wrap && u.log_paused);
-    u.on_key(key(KeyCode::Right), &tx);
+    u.on_key(key(KeyCode::Left), &tx);
     assert!(render(&mut u).contains("business-log-message"));
     u.on_key(key(KeyCode::Char('f')), &tx);
     assert!(render(&mut u).contains("business-log-arrived-during-detail"));
@@ -521,6 +564,7 @@ fn about_shows_the_client_version_and_download_url_even_without_services() {
 #[test]
 fn about_popup_blocks_commands_and_preserves_the_session_context() {
     let (mut u, tx, mut rx) = ui();
+    u.on_key(key(KeyCode::Left), &tx);
     populated(&mut u);
     u.marked.insert("a".into());
     u.log_source_idx = 1;
@@ -565,7 +609,7 @@ fn about_scrolls_independently_over_the_config_browser() {
     assert_eq!(u.focus, Focus::List);
     assert!(render(&mut u).contains("config: b:main"));
     u.on_key(key(KeyCode::Esc), &tx);
-    assert!(render(&mut u).contains("log: svc:b"));
+    assert!(render(&mut u).contains("detail: b"));
     assert!(rx.try_recv().is_err());
 }
 
@@ -574,7 +618,6 @@ fn detail_scroll_is_independent_clamped_and_reset_on_navigation() {
     let (mut u, tx, _) = ui();
     u.snap["items"][0]["blockers"] = json!((0..36).map(|i| format!("reason-{i:02}")).collect::<Vec<_>>());
     u.log_scroll = 4;
-    u.on_key(key(KeyCode::Left), &tx);
     frame(&mut u, 48, 14);
     u.on_key(key(KeyCode::PageDown), &tx);
     assert!(u.detail_scroll > 0 && !u.log_paused);
@@ -625,7 +668,6 @@ fn priority_sort_follows_liveness_not_intent_and_keeps_batch_order() {
         assert_eq!(ids(&u), ["api", "web", "agent", "offline", "offline-agent"]);
         assert_eq!(u.targets(), ["offline", "agent", "web"]);
     }
-    u.on_key(key(KeyCode::Left), &tx);
     snapshot["items"][2]["observed_liveness"] = json!("absent");
     u.apply(Msg::Snapshot(snapshot), &tx);
     let rows = lines(&frame(&mut u, 132, 36));
